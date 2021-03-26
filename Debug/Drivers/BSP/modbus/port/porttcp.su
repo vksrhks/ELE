@@ -1,0 +1,9 @@
+porttcp.c:69:1:xMBTCPPortInit	32	static
+porttcp.c:115:1:prvvMBPortReleaseClient	24	static
+porttcp.c:143:1:vMBTCPPortClose	16	static
+porttcp.c:167:1:vMBTCPPortDisable	16	static
+porttcp.c:176:1:prvxMBTCPPortAccept	32	static
+porttcp.c:225:1:prvvMBTCPPortError	24	static
+porttcp.c:236:1:prvxMBTCPPortReceive	40	static
+porttcp.c:325:1:xMBTCPPortGetRequest	24	static
+porttcp.c:346:1:xMBTCPPortSendResponse	24	static

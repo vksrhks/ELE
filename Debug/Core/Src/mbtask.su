@@ -1,0 +1,10 @@
+mbtask.c:70:6:modbuTcpOn	8	static
+mbtask.c:89:6:modbusRTUOn	16	static
+mbtask.c:106:6:ModbusInit	8	static
+mbtask.c:130:6:ModbusTask2	8	static
+mbtask.c:164:6:User_notification	16	static
+mbtask.c:178:14:eMBRegInputCB	24	static
+mbtask.c:206:14:eMBRegHoldingCB	40	static
+mbtask.c:343:14:eMBRegCoilsCB	40	static
+mbtask.c:392:14:eMBRegDiscreteCB	16	static
+mbtask.c:397:6:Authority_Init	4	static

@@ -1,0 +1,7 @@
+mb.c:137:1:eMBInit	24	static
+mb.c:205:1:eMBTCPInit	24	static
+mb.c:235:1:eMBRegisterCB	24	static
+mb.c:282:1:eMBClose	16	static
+mb.c:301:1:eMBEnable	16	static
+mb.c:319:1:eMBDisable	16	static
+mb.c:341:1:eMBPoll	24	static

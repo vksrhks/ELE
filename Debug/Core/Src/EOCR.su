@@ -1,0 +1,7 @@
+EOCR.c:26:6:MotorCheck	8	static
+EOCR.c:77:6:EFCheck	40	static
+EOCR.c:196:6:CurrentCheck	48	static
+EOCR.c:549:6:VoltageCheck	64	static
+EOCR.c:719:6:powerCheck	64	static
+EOCR.c:827:6:AlertCheck	4	static
+EOCR.c:988:6:inversionCurve	32	static
