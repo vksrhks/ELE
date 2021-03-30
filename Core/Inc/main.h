@@ -45,12 +45,12 @@ extern "C" {
 #define CT_VALUE 80
 
 
-#define ELE_VERSION 0x12a4 // Version
+#define ELE_VERSION 0x12a5 // Version
 
 #define OS_VERSION 1  // 0 : 1.1d, 1: 1.2a
 
 
-#define BootLoader 1 // 0: Debug 1: IAP 2: DFU
+#define BootLoader 0 // 0: Debug 1: IAP 2: DFU
 
 #define UI_X100_MSK 0b00100000
 #define UI_MAX_MAK 0b00000010

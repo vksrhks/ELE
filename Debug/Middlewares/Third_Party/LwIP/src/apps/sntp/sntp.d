@@ -72,7 +72,8 @@ Middlewares/Third_Party/LwIP/src/apps/sntp/sntp.o: \
  ../Middlewares/Third_Party/LwIP/src/include/lwip/prot/ip.h \
  ../Middlewares/Third_Party/LwIP/src/include/lwip/prot/udp.h \
  ../Middlewares/Third_Party/LwIP/src/include/lwip/dns.h \
- ../Middlewares/Third_Party/LwIP/src/include/lwip/dhcp.h
+ ../Middlewares/Third_Party/LwIP/src/include/lwip/dhcp.h \
+ ../Middlewares/Third_Party/LwIP/src/include/lwip/inet.h
 
 ../Middlewares/Third_Party/LwIP/src/include/lwip/apps/sntp.h:
 
@@ -221,3 +222,5 @@ Middlewares/Third_Party/LwIP/src/apps/sntp/sntp.o: \
 ../Middlewares/Third_Party/LwIP/src/include/lwip/dns.h:
 
 ../Middlewares/Third_Party/LwIP/src/include/lwip/dhcp.h:
+
+../Middlewares/Third_Party/LwIP/src/include/lwip/inet.h:

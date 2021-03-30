@@ -145,7 +145,7 @@ Row_TypeDef rt[] = {
 		{INFO, " FIRMWARE:v1.1d7", 0x00},
 #endif
 
-		{INFO, "     26 MAR 2021", 0x00},
+		{INFO, "     29 MAR 2021", 0x00},
 		{INFO, " UYeG.CO.KR     ", 0x00},
 		{INFO, " MAC ADDRESS\xDD   ", 0x00},
 		{INFO, "  F469:D53*:****", 0x00},
@@ -1043,10 +1043,10 @@ void DISP_Child_Page()
 							}
 						}
 					}
-					sDate.Date = D2B(wt[DATE_DD].setValue);
-					sDate.Month = D2B(wt[DATE_MM].setValue);
-					sDate.Year = D2B(wt[DATE_YYYY].setValue);
-					HAL_RTC_SetDate(&hrtc, &sDate, RTC_FORMAT_BCD);
+					sDate.Date = (int16_t)(wt[DATE_DD].setValue);
+					sDate.Month = (int16_t)(wt[DATE_MM].setValue);
+					sDate.Year = (int16_t)(wt[DATE_YYYY].setValue);
+					HAL_RTC_SetDate(&hrtc, &sDate, RTC_FORMAT_BIN);
 					HAL_RTCEx_BKUPWrite(&hrtc, RTC_BKP_DR1, 0xF022);
 					dediting = 0;
 
@@ -1105,11 +1105,11 @@ void DISP_Child_Page()
 				}
 				else if(row == TIME)
 				{
-					sTime.Hours = D2B(wt[TIME_HH].setValue);
-					sTime.Minutes = D2B(wt[TIME_MM].setValue);
-					sTime.Seconds = D2B(wt[TIME_SS].setValue);
-					HAL_RTC_SetTime(&hrtc, &sTime, RTC_FORMAT_BCD);
-					HAL_RTC_SetDate(&hrtc, &sDate, RTC_FORMAT_BCD);
+					sTime.Hours = (int16_t)(wt[TIME_HH].setValue);
+					sTime.Minutes = (int16_t)(wt[TIME_MM].setValue);
+					sTime.Seconds = (int16_t)(wt[TIME_SS].setValue);
+					HAL_RTC_SetTime(&hrtc, &sTime, RTC_FORMAT_BIN);
+					//HAL_RTC_SetDate(&hrtc, &sDate, RTC_FORMAT_BIN);
 					HAL_RTCEx_BKUPWrite(&hrtc, RTC_BKP_DR1, 0xF022);
 					tediting = 0;
 				}

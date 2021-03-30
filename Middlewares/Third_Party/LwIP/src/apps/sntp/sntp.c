@@ -58,7 +58,7 @@
 #include "lwip/ip_addr.h"
 #include "lwip/pbuf.h"
 #include "lwip/dhcp.h"
-
+#include "inet.h"
 #include <string.h>
 #include <time.h>
 
@@ -222,7 +222,7 @@ static void sntp_request(void *arg);
 
 /** The operating mode */
 static u8_t sntp_opmode;
-
+void UpdateTime(time_t t);
 /** The UDP pcb used by the SNTP client */
 static struct udp_pcb *sntp_pcb;
 /** Names/Addresses of servers */
@@ -285,10 +285,10 @@ sntp_format_time(s32_t sec)
 static void
 sntp_process(const struct sntp_timestamps *timestamps)
 {
-  s32_t sec;
+  u32_t sec;
   u32_t frac;
 
-  sec  = (s32_t)lwip_ntohl(timestamps->xmit.sec);
+  sec  = (u32_t)lwip_ntohl(timestamps->xmit.sec);
   frac = lwip_ntohl(timestamps->xmit.frac);
 
 #if SNTP_COMP_ROUNDTRIP
@@ -323,7 +323,8 @@ sntp_process(const struct sntp_timestamps *timestamps)
   }
 #endif /* SNTP_COMP_ROUNDTRIP */
 
-  SNTP_SET_SYSTEM_TIME_NTP(sec, frac);
+ // SNTP_SET_SYSTEM_TIME_NTP(sec, frac);
+  UpdateTime(sec);
   LWIP_UNUSED_ARG(frac); /* might be unused if only seconds are set */
   LWIP_DEBUGF(SNTP_DEBUG_TRACE, ("sntp_process: %s, %" U32_F " us\n",
                                  sntp_format_time(sec), SNTP_FRAC_TO_US(frac)));
@@ -362,7 +363,7 @@ sntp_initialize_request(struct sntp_msg *req)
  *
  * @param arg is unused (only necessary to conform to sys_timeout)
  */
-static void
+void
 sntp_retry(void *arg)
 {
   LWIP_UNUSED_ARG(arg);
@@ -599,12 +600,14 @@ sntp_dns_found(const char *hostname, const ip_addr_t *ipaddr, void *arg)
  *
  * @param arg is unused (only necessary to conform to sys_timeout)
  */
-static void
+void
 sntp_request(void *arg)
 {
   ip_addr_t sntp_server_address;
-  err_t err;
 
+
+  err_t err;
+  char temp[16];
   LWIP_UNUSED_ARG(arg);
 
   /* initialize SNTP server address */

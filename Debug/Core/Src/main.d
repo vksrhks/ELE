@@ -81,7 +81,11 @@ Core/Src/main.o: ../Core/Src/main.c ../Core/Inc/main.h \
  ../Drivers/BSP/modbus/include/mb.h ../Drivers/BSP/modbus/port/port.h \
  ../Middlewares/Third_Party/LwIP/src/include/lwip/sys.h \
  ../Drivers/BSP/modbus/include/mbport.h \
- ../Drivers/BSP/modbus/include/mbproto.h
+ ../Drivers/BSP/modbus/include/mbproto.h \
+ ../Middlewares/Third_Party/LwIP/src/include/lwip/apps/sntp.h \
+ ../Middlewares/Third_Party/LwIP/src/include/lwip/apps/sntp_opts.h \
+ ../Middlewares/Third_Party/LwIP/src/include/lwip/prot/iana.h \
+ ../Middlewares/Third_Party/LwIP/src/include/lwip/inet.h
 
 ../Core/Inc/main.h:
 
@@ -264,3 +268,11 @@ Core/Src/main.o: ../Core/Src/main.c ../Core/Inc/main.h \
 ../Drivers/BSP/modbus/include/mbport.h:
 
 ../Drivers/BSP/modbus/include/mbproto.h:
+
+../Middlewares/Third_Party/LwIP/src/include/lwip/apps/sntp.h:
+
+../Middlewares/Third_Party/LwIP/src/include/lwip/apps/sntp_opts.h:
+
+../Middlewares/Third_Party/LwIP/src/include/lwip/prot/iana.h:
+
+../Middlewares/Third_Party/LwIP/src/include/lwip/inet.h:

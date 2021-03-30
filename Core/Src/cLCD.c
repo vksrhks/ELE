@@ -350,7 +350,7 @@ void cLCD_Change_Brightness(int16_t b)
 
 	if((*OSRegister[OS_SERIALNUM5].addr & 0b0000000011111111) == 0x31)
 	{
-		cLCD_Set_Contrast(0xFF * b / 100);
+		cLCD_Set_Contrast(0xCF * b / 100);
 	}
 	else
 	{

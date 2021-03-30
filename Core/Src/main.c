@@ -104,7 +104,8 @@
    * ELEv.1.2a4
    * history Debug
    *
-   * \
+   * ELEv.1.2a5
+   * sntp 추가 sntp.c 함수추가(Genertion 할때 확인)
    *
   ******************************************************************************
   */
@@ -123,6 +124,8 @@
 #include "Display.h"
 #include "mb.h"
 #include "math.h"
+#include "sntp.h"
+#include "inet.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -215,7 +218,6 @@ uint8_t isPressed = 0;
 
 /*DISPLAY END*/
 extern uint8_t CDC_Transmit_FS(uint8_t* Buf, uint16_t Len);
-
 
 RTC_TimeTypeDef sTime = {0};
 RTC_DateTypeDef sDate = {0};
@@ -312,6 +314,7 @@ void DISP_FailSafe()
 }
 void DISP_IPChange()
 {
+		Network_SAVE();
      	ELE_LWIP_ReInit();
 }
 void Network_SAVE(void)
@@ -2107,6 +2110,20 @@ void ELE_Init(void)
 	ModbusInit();		//Modbus Init
 	//sntp_requestOper();
 	//ntp_enabled();
+
+
+	sntp_init();
+
+	char temp[16];
+	//sprintf(temp,"%03d.%03d.%03d.%03d",*OSRegister[OS_SNTP_IP1].addr,*OSRegister[OS_SNTP_IP2].addr,*OSRegister[OS_SNTP_IP3].addr,*OSRegister[OS_SNTP_IP4].addr);
+	ip_addr_t ELE_sntp;
+	sprintf(temp,"%03d.%03d.%03d.%03d",203,248,240,103);
+	ELE_sntp.addr = inet_addr(temp);
+	sntp_setserver(0, &ELE_sntp);
+
+
+	//localtime(_timer);
+
 
 
 	DISP_FailSafe();
