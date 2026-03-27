@@ -67,7 +67,7 @@ uint8_t modbusRunFlag = 0;
 uint8_t modbusDisconnectFlag = 0;
 void ELE_LWIP_Reset(void);
 extern void modbuTcpOn(void);
-extern Main_Register OSRegister[2048];
+extern Main_Register OSRegister[20000];
 uint8_t mbCnt = 0;
 static enum
 {
@@ -440,22 +440,22 @@ eMBPoll( void )
   }
   else
   {
-	  if(timeOutFlag == 0 && *OSRegister[OS_Modbus_Select].addr != 1)
-	  {
-		  if(timeOutCnt >= 600000)
-		  {
-			 // ELE_LWIP_Reset();
-			  eMBState = STATE_DISABLED;
-			  vMBTCPPortClose();
-			  modbusDisconnectFlag = 1;
-			  modbuTcpOn();
-			  timeOutCnt = 0;
-		  }
-		  else
-		  {
-			  timeOutCnt++;
-		  }
-	  }
+//	  if(timeOutFlag == 0 && *OSRegister[OS_Modbus_Select].addr != 1)
+//	  {
+//		  if(timeOutCnt >= 600000)
+//		  {
+//			 // ELE_LWIP_Reset();
+//			  eMBState = STATE_DISABLED;
+//			  //vMBTCPPortClose();
+//			  modbusDisconnectFlag = 1;
+//			 // modbuTcpOn();
+//			  timeOutCnt = 0;
+//		  }
+//		  else
+//		  {
+//			  timeOutCnt++;
+//		  }
+//	  }
 	  modbusRunFlag = 0;
   }
   return MB_ENOERR;

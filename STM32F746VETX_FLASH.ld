@@ -37,7 +37,7 @@ _Min_Stack_Size = 0x800 ;	/* required amount of stack */
 MEMORY
 {
   RAM    (xrw)    : ORIGIN = 0x20000000,   LENGTH = 320K
-  FLASH    (rx)    : ORIGIN = 0x8000000,   LENGTH = 512K
+  FLASH    (rx)    : ORIGIN = 0x8020000,   LENGTH = 512K
 }
 
 /* Sections */
@@ -50,7 +50,7 @@ SECTIONS
     KEEP(*(.isr_vector)) /* Startup code */
     . = ALIGN(4);
   } >FLASH
-
+                 
   /* The program code and other data into "FLASH" Rom type memory */
   .text :
   {

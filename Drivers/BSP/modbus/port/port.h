@@ -36,8 +36,8 @@
 #define	PR_END_EXTERN_C             }
 #define ENTER_CRITICAL_SECTION_RTU() ( __disable_irq())
 #define EXIT_CRITICAL_SECTION_RTU() ( __enable_irq())
-#define ENTER_CRITICAL_SECTION() (  __disable_interrupt() )   
-#define EXIT_CRITICAL_SECTION() ( __enable_interrupt() )   
+#define ENTER_CRITICAL_SECTION() (  __disable_interrupt() )
+#define EXIT_CRITICAL_SECTION() ( __enable_interrupt() )
 
 typedef uint8_t BOOL;
 typedef unsigned char UCHAR;

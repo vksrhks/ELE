@@ -28,7 +28,7 @@
   * EOCR MIN 단상적용
   * CUR MOTOR RUN HOUR 적용
   *
-  *ELEv1.1c5 update  25 Oct 2020
+  *ELEv1.1c5 update  25 Oct 2020 HAL_ADC_ErrorCallback
   *ELEv1.1c6
   *ANALOG UPDATE, 10/12  5EA itROOM
   *
@@ -106,7 +106,95 @@
    *
    * ELEv.1.2a5
    * sntp 추가 sntp.c 함수추가(Genertion 할때 확인)
+   * IAP 아이피 세팅 저장 추가
+   * RTC 버그 수정
    *
+   * ELEv1.2b1
+   * Serial Num Init Factory Reset시
+   * Factory Reset 시 Network_SAVE 추가
+   *
+   * ELEv1.2b2
+   * ModbusRTU Rework main
+   *
+   *
+   * ELEv1.2b6
+   * Remap 적용
+   *
+   * ELEv1.2b7
+   * 누적적산전력 변경 및 Hadware Defult softreset 추가
+   *
+   * ELEv1.2b8
+   * 통신초기화 추가
+   * -	실시간으로 Motor STATUS 저장 및 부팅 시 저장된 Motor STATUS 확인 후 tirp 혹은 정상동작 진행
+-	Remap 관련 이슈 수정
+   *
+   * ELEv1.2b9
+   * 무효적산적련 초기화 추가
+   *
+   * ELEv1.2C0
+   * YD 변경, remap 121 Min 추가, reset 시 트립 수정
+   *
+   *
+   *
+   *ELEv1.2C1
+   *Kwh update 추가
+   *Kwh diplay bug 수정
+   *
+   *ELEv1.2C2
+   *ELEv1.2C3
+   *disconnect 이슈 해결
+   *trip 통신불량 soft reset hard resert으로 변경
+   *
+   *
+   *ELEv1.2C4
+   *CT 배율알고리즘 1, 9999로 고정
+   *
+   *ELEv1.2C5
+   *CT배율 알고리즘 버그수정
+   *STARTING TIME 자료형 변경
+   *
+   *ELEv1.2c6
+   *Voltage Avg 버그 수정
+   *factory reset bug 수정
+   *무효 적잔전력 sqrt 함수 음수 처리
+   *무효
+   *무효
+   *
+   *ELEv1.2c7
+   *: active, reactive  KWH Save
+   *
+   *ELEv1.2c8
+   *전압 없을시도 하모니 측정
+   *전압
+   *전압
+   *ELEv1.2c9
+   *전압 없을시도 전류 주파수 측정
+   *ELEv1.2d0
+   *단상 전류 평균 수정
+   *단상 계산 변경
+   *
+   *ELEv1.2d1
+   *KWH 음수 수정
+   *KWH
+   *KWH
+   *KWH
+   *
+   *
+   *ELEv1.2d2
+   *단상 일때도 전력적산 및 하모닉 분석 가능 분석 진행
+   * 역률 개선 알고리즘 추가
+   *
+   *ELEv1.2D3
+   *SHOW화면에서도 RETORE기능 추가
+   *FAILSFE 기능 변경
+   *
+   *ELEv1.2d4
+   *FailSafe 버그수정
+   *KWH, MWH Display 수정
+   *
+   *
+   *ELEv1.2E1
+   *PT배율 추가
   ******************************************************************************
   */
 /* USER CODE END Header */
@@ -133,9 +221,8 @@
 #define INIT_TEMP 33
 #define CAL_ADDR 1
 #define BACKUP_ADDR 2
-
+#define OS_INIT_TEMP 2047
 /* USER CODE END PTD */
-
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 /* USER CODE END PD */
@@ -183,7 +270,8 @@ void Authority_Init(void);
 void sntp_requestOper();
 void sntp_init(void);
 void MotorCheck(void);
-
+void ELE_SNTP_INIT(void);;
+extern void vMBTCPPortClose(  );
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -198,12 +286,13 @@ static void MX_TIM4_Init(void);
 static void MX_TIM5_Init(void);
 static void MX_TIM8_Init(void);
 static void MX_UART8_Init(void);
-static void MX_USART2_UART_Init(void);
+void MX_USART2_UART_Init(void);
 static void MX_TIM2_Init(void);
 static void MX_ADC1_Init(void);
 static void MX_TIM7_Init(void);
 static void MX_RTC_Init(void);
 static void MX_ADC2_Init(void);
+static void MX_IWDG_Init(void);
 static void MX_TIM10_Init(void);
 static void MX_TIM3_Init(void);
 static void MX_TIM6_Init(void);
@@ -223,10 +312,11 @@ RTC_TimeTypeDef sTime = {0};
 RTC_DateTypeDef sDate = {0};
 
 
-Main_Register OSRegister[2048];
+Main_Register OSRegister[20000];
 extern WC_TypeDef wt[];
 extern Row_TypeDef rt[];
 extern protect_buffer protectBuf[30];
+extern WC_TypeDef wt[];
 
 
 /*Flag BEGIN*/
@@ -235,7 +325,8 @@ uint8_t ModbusFlag = 0;
 extern uint8_t invFlag;
 uint8_t sntpFlag = 0;
 extern uint8_t acceptFlag;
-extern uint8_t ethlinkFlag ;
+extern uint8_t ethlinkFlag;
+uint32_t rtu_tx_start_tick = 0; 
 /*Flag END*/
 
 
@@ -261,6 +352,14 @@ extern void ELE_LWIP_ReInit(void);
 extern struct tcp_pcb *tcp_active_pcbs;
 extern uint8_t LwipReinitFlag;
 extern struct netif gnetif;
+extern uint8_t modbusDataFlag;
+
+
+uint8_t lwipWatchDog = 0;
+uint8_t modbusWatchDog = 0;
+uint8_t pcbindex = 0;
+
+
 /*timer qspi*/
 uint8_t write_step = 0;
 uint32_t end_addr, current_size, current_addr;
@@ -268,6 +367,16 @@ uint16_t PAGE_SIZE= 0x100;
 uint8_t *aTxAddr = (uint8_t*)aTxBuffer;
 uint8_t resetFlag = 0;
 uint8_t bkflag = 0;
+uint16_t cur_kwh_addr = 0;
+
+/**PT100*/
+uint8_t testFlag = 0;
+//                                      22.43662077	175.3947806	-107.0590803
+//#define PT100_A			       	 	15.2293562F 142.768399F -107.992589F
+
+float PT100_A;
+float PT100_B;
+float PT100_C;
 
 /*RTC BACKUP*/
 uint32_t aBKPDataReg[32] =
@@ -288,16 +397,105 @@ uint32_t aBKPDataReg[32] =
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-void DISP_FailSafe()
+void TRIP_CHECK_INIT()
 {
-	if(Safety_Test() == noERR && *OSRegister[OS_FAIL_SAFE].addr == 1)
+	if(*OSRegister[OS_FAIL_SAFE].addr == 1)
 	{
-		*OSRegister[OS_FAIL_SAFE].addr = 1;
+		OSRegister[OS_RLY_PRTOECT].value = ERR;
+
+		if(HAL_RTCEx_BKUPRead(&hrtc, aBKPDataReg[MOTOR_STATUS]) == ERR)
+		{
+
+			HAL_RTCEx_BKUPWrite(&hrtc, aBKPDataReg[MOTOR_STATUS], 0);
+			OSRegister[OS_Relay_Status].value = Relay_Tripped;
+			OSRegister[OS_RLY_PRTOECT].value = noERR;
+			DISP_Trip();
+		}
+
+		if(HAL_RTCEx_BKUPRead(&hrtc, aBKPDataReg[Z_STATUS]) == ERR)
+		{
+			HAL_RTCEx_BKUPWrite(&hrtc, aBKPDataReg[MOTOR_STATUS], 0);
+			OSRegister[OS_Relay_Status].value = Relay_Tripped;
+			OSRegister[OS_RLY_Z].value = noERR;
+			DISP_Trip();
+		}
+
 	}
 	else
 	{
-		*OSRegister[OS_FAIL_SAFE].addr = 0;
+		OSRegister[OS_RLY_PRTOECT].value = noERR;
+
+		if(HAL_RTCEx_BKUPRead(&hrtc, aBKPDataReg[MOTOR_STATUS]) == ERR)
+		{
+			HAL_RTCEx_BKUPWrite(&hrtc, aBKPDataReg[MOTOR_STATUS], 0);
+			OSRegister[OS_Relay_Status].value = Relay_Tripped;
+			OSRegister[OS_RLY_PRTOECT].value = ERR;
+			DISP_Trip();
+		}
+
+		if(HAL_RTCEx_BKUPRead(&hrtc, aBKPDataReg[Z_STATUS]) == ERR)
+		{
+			HAL_RTCEx_BKUPWrite(&hrtc, aBKPDataReg[MOTOR_STATUS], 0);
+			OSRegister[OS_Relay_Status].value = Relay_Tripped;
+			OSRegister[OS_RLY_Z].value = ERR;
+			DISP_Trip();
+		}
+
 	}
+
+}
+void PT100_INIT()
+{
+
+	// Serial Change Carr
+	if(((*OSRegister[OS_SERIALNUM0].addr & 0b1111111100000000) >> 8) == 0x48 )
+	{
+	    PT100_A = 27.23974255;
+		PT100_B = 185.2389976;
+		PT100_C =-104.0999178;
+
+		OSRegister[2000].value = 1;
+	}
+	else
+	{
+		if((*OSRegister[OS_SERIALNUM5].addr & 0b0000000011111111) >= 0x33)
+		{
+		    PT100_A = 27.23974255;
+			PT100_B = 185.2389976;
+			PT100_C =-104.0999178;
+
+			OSRegister[2000].value = 1;
+		}
+		else
+		{
+			if((*OSRegister[OS_SERIALNUM1].addr & 0b0000000011111111) == 0x43   && ((*OSRegister[OS_SERIALNUM2].addr & 0b1111111100000000) >> 8) == 0x4C )
+			{
+			    PT100_A = 38.51768546;
+				PT100_B = 150.2279388;
+				PT100_C =-93.83410059;
+				OSRegister[2000].value = 2;
+			}
+			else
+			{
+				PT100_A = 15.2293562;
+				PT100_B = 142.768399;
+				PT100_C =-107.992589;
+				OSRegister[2000].value = 3;
+			}
+		}
+	}
+
+}
+void DISP_FailSafe()
+{
+//	if(Safety_Test() == noERR && *OSRegister[OS_FAIL_SAFE].addr == 1)
+//	{
+//		*OSRegister[OS_FAIL_SAFE].addr = 1;
+//	}
+//	else
+//	{
+//		*OSRegister[OS_FAIL_SAFE].addr = 0;
+//	}
 
 
 
@@ -311,11 +509,15 @@ void DISP_FailSafe()
 	}
 
 
-}
-void DISP_IPChange()
-{
-		Network_SAVE();
-     	ELE_LWIP_ReInit();
+	if(*OSRegister[OS_FAIL_SAFE].addr == 1)
+	{
+		OSRegister[OS_RLY_Z].value = ERR;
+	}
+	else
+	{
+		OSRegister[OS_RLY_Z].value = noERR;
+	}
+
 }
 void Network_SAVE(void)
 {
@@ -340,163 +542,181 @@ void Network_SAVE(void)
 	}
 	HAL_RTCEx_BKUPWrite(&hrtc, aBKPDataReg[ELE_MAC_ADDR], saveData);
 }
+void DISP_IPChange()
+{
+		Network_SAVE();
+     	ELE_LWIP_ReInit();
+}
 void DISP_ZCTChange()
 {
 	ANA_ADS_Ratio_Update();
 }
 void DISP_VALUE_INIT()
 {
-
-	if(*OSRegister[OS_CT_Denom].addr >= CT_VALUE)
+	if(*OSRegister[OS_CTRatio_Value].addr != 0)
 	{
-
-		int16_t minValue = (uint16_t)(((float)*OSRegister[OS_CT_Denom].addr) * 0.03 + 0.5);
-
-		if(minValue < 2)
+		if((*OSRegister[OS_CT_Denom].addr/(*OSRegister[OS_CT_Numer].addr)) >= *OSRegister[OS_CTRatio_Value].addr)
 		{
-			minValue = 2;
+
+			int16_t minValue = 2;
+
+//			int16_t minValue = (uint16_t)(((float)*OSRegister[OS_CT_Denom].addr) * 0.03 + 0.5);
+//
+//			if(minValue < 2)
+//			{
+//				minValue = 2;
+//			}
+
+			//DEF
+			wt[DEF_Threshold].ctrlReg = wt[DEF_Threshold].ctrlReg | UI_X100_MSK;
+			wt[DEF_Threshold].inc = 1;
+			wt[DEF_Threshold].min = minValue;
+			//wt[DEF_Threshold].min = minValue * 4;
+			//wt[DEF_Threshold].max = *OSRegister[OS_CT_Denom].addr;
+			wt[DEF_Threshold].max = 9999;
+
+
+			//INV
+			wt[INV_Threshold].ctrlReg = wt[INV_Threshold].ctrlReg | UI_X100_MSK;
+			wt[INV_Threshold].inc = 1;
+			wt[INV_Threshold].min = minValue;
+			//wt[INV_Threshold].min = minValue;
+			//wt[INV_Threshold].max = *OSRegister[OS_CT_Denom].addr;
+			wt[INV_Threshold].max = 9999;
+
+			//UC
+			wt[UC_Threshold].ctrlReg = wt[UC_Threshold].ctrlReg | UI_X100_MSK;
+			wt[UC_Threshold].inc = 1;
+			//wt[UC_Threshold].min = minValue - 1;
+			wt[UC_Threshold].min = minValue - 1;
+			wt[UC_Threshold].max = 9999;
+
+			//short
+			wt[SHORT_Threshold].ctrlReg = wt[SHORT_Threshold].ctrlReg | UI_X100_MSK;
+			wt[SHORT_Threshold].inc = 1;
+		//	wt[SHORT_Threshold].min = 0;
+			wt[SHORT_Threshold].min = minValue - 1;
+		//	wt[SHORT_Threshold].max = *OSRegister[OS_CT_Denom].addr;
+			wt[SHORT_Threshold].max = 9999;
+
+			//starting time
+			wt[THRES_Threshold].ctrlReg = wt[THRES_Threshold].ctrlReg | UI_X100_MSK;
+			wt[THRES_Threshold].inc = 1;
+			//wt[].min = 1;
+			wt[THRES_Threshold].min = minValue;
+			//wt[THRES_Threshold].setValue = wt[THRES_Threshold].min;
+			//wt[THRES_Threshold].max = *OSRegister[OS_CT_Denom].addr;
+			wt[THRES_Threshold].max  = 9999;
+
+
+			wt[P_Rated].ctrlReg = wt[P_Rated].ctrlReg | UI_X100_MSK;
+			wt[P_Rated].inc = 1;
+			wt[P_Rated].min = 1;
+			wt[P_Rated].max = 4200;
+
+			wt[P_Active].ctrlReg = wt[P_Active].ctrlReg | UI_X100_MSK;
+			wt[P_Appearance].ctrlReg = wt[P_Appearance].ctrlReg | UI_X100_MSK;
+
+
+			wt[IT].ctrlReg = wt[I1].ctrlReg | UI_X100_MSK;
+			wt[IR].ctrlReg = wt[IR].ctrlReg | UI_X100_MSK;
+			wt[IS].ctrlReg = wt[IS].ctrlReg | UI_X100_MSK;
+		}
+		else
+		{
+
+			//DEF
+			wt[DEF_Threshold].ctrlReg = wt[DEF_Threshold].ctrlReg & ~UI_X100_MSK;
+			wt[DEF_Threshold].inc = 10;
+			wt[DEF_Threshold].min = 40;
+			wt[DEF_Threshold].max = 30000;
+
+
+			//INV
+			wt[INV_Threshold].ctrlReg = wt[INV_Threshold].ctrlReg & ~UI_X100_MSK;
+			wt[INV_Threshold].inc = 10;
+			wt[INV_Threshold].min = 40;
+			wt[INV_Threshold].max = 30000;
+
+
+			wt[UC_Threshold].ctrlReg = wt[UC_Threshold].ctrlReg & ~UI_X100_MSK;
+			wt[UC_Threshold].inc = 10;
+			wt[UC_Threshold].min = 40;
+
+
+			wt[SHORT_Threshold].ctrlReg = wt[SHORT_Threshold].ctrlReg & ~UI_X100_MSK;
+			wt[SHORT_Threshold].inc = 10;
+			wt[SHORT_Threshold].min = 40;
+			wt[SHORT_Threshold].max = 30000;
+
+
+
+			wt[P_Rated].ctrlReg = wt[P_Rated].ctrlReg & ~UI_X100_MSK;
+			wt[P_Rated].inc = 1;
+			wt[P_Rated].min = 1;
+			wt[P_Rated].max = 30000;
+
+
+			wt[THRES_Threshold].ctrlReg = wt[THRES_Threshold].ctrlReg & ~UI_X100_MSK;
+			wt[THRES_Threshold].inc = 10;
+			wt[THRES_Threshold].min = 20;
+			wt[THRES_Threshold].max = 30000;
+
+
+
+			wt[P_Active].ctrlReg = wt[P_Active].ctrlReg & ~UI_X100_MSK;
+			wt[P_Appearance].ctrlReg = wt[P_Appearance].ctrlReg & ~UI_X100_MSK;
+
+
+			wt[IT].ctrlReg = wt[I1].ctrlReg & ~UI_X100_MSK;
+			wt[IR].ctrlReg = wt[IR].ctrlReg & ~UI_X100_MSK;
+			wt[IS].ctrlReg = wt[IS].ctrlReg & ~UI_X100_MSK;
+
 		}
 
-		//DEF
-		wt[DEF_Threshold].ctrlReg = wt[DEF_Threshold].ctrlReg | UI_X100_MSK;
-		wt[DEF_Threshold].inc = 1;
-		wt[DEF_Threshold].min = minValue * 4;
-		wt[DEF_Threshold].max = *OSRegister[OS_CT_Denom].addr;
-
-
-
-		//INV
-		wt[INV_Threshold].ctrlReg = wt[INV_Threshold].ctrlReg | UI_X100_MSK;
-		wt[INV_Threshold].inc = 1;
-		wt[INV_Threshold].min = minValue;
-		wt[INV_Threshold].max = *OSRegister[OS_CT_Denom].addr;
-
-
-		//UC
-		wt[UC_Threshold].ctrlReg = wt[UC_Threshold].ctrlReg | UI_X100_MSK;
-		wt[UC_Threshold].inc = 1;
-		wt[UC_Threshold].min = minValue - 1;
-
-
-
-		//short
-		wt[SHORT_Threshold].ctrlReg = wt[SHORT_Threshold].ctrlReg | UI_X100_MSK;
-		wt[SHORT_Threshold].inc = 1;
-		wt[SHORT_Threshold].min = minValue - 1;
-		wt[SHORT_Threshold].max = *OSRegister[OS_CT_Denom].addr;
-
-
-		//starting time
-		wt[THRES_Threshold].ctrlReg = wt[THRES_Threshold].ctrlReg | UI_X100_MSK;
-		wt[THRES_Threshold].inc = 1;
-		wt[THRES_Threshold].min = minValue;
-		wt[THRES_Threshold].setValue = wt[THRES_Threshold].min;
-		wt[THRES_Threshold].max = *OSRegister[OS_CT_Denom].addr;
-
-
-
-		wt[P_Rated].ctrlReg = wt[P_Rated].ctrlReg | UI_X100_MSK;
-		wt[P_Rated].inc = 1;
-		wt[P_Rated].min = 1;
-		wt[P_Rated].max = 4200;
-
-		wt[P_Active].ctrlReg = wt[P_Active].ctrlReg | UI_X100_MSK;
-		wt[P_Appearance].ctrlReg = wt[P_Appearance].ctrlReg | UI_X100_MSK;
-
-
-		wt[IT].ctrlReg = wt[I1].ctrlReg | UI_X100_MSK;
-		wt[IR].ctrlReg = wt[IR].ctrlReg | UI_X100_MSK;
-		wt[IS].ctrlReg = wt[IS].ctrlReg | UI_X100_MSK;
+		ANA_ADS_Ratio_Update();
 	}
-	else
-	{
-
-		//DEF
-		wt[DEF_Threshold].ctrlReg = wt[DEF_Threshold].ctrlReg & ~UI_X100_MSK;
-		wt[DEF_Threshold].inc = 10;
-		wt[DEF_Threshold].min = 40;
-		wt[DEF_Threshold].max = 8000;
-
-
-		//INV
-		wt[INV_Threshold].ctrlReg = wt[INV_Threshold].ctrlReg & ~UI_X100_MSK;
-		wt[INV_Threshold].inc = 10;
-		wt[INV_Threshold].min = 40;
-		wt[INV_Threshold].max = 8000;
-
-
-		wt[UC_Threshold].ctrlReg = wt[UC_Threshold].ctrlReg & ~UI_X100_MSK;
-		wt[UC_Threshold].inc = 10;
-		wt[UC_Threshold].min = 40;
-
-
-		wt[SHORT_Threshold].ctrlReg = wt[SHORT_Threshold].ctrlReg & ~UI_X100_MSK;
-		wt[SHORT_Threshold].inc = 10;
-		wt[SHORT_Threshold].min = 40;
-		wt[SHORT_Threshold].max = 30000;
-
-
-
-		wt[P_Rated].ctrlReg = wt[P_Rated].ctrlReg & ~UI_X100_MSK;
-		wt[P_Rated].inc = 1;
-		wt[P_Rated].min = 1;
-		wt[P_Rated].max = 30000;
-
-
-		wt[THRES_Threshold].ctrlReg = wt[THRES_Threshold].ctrlReg & ~UI_X100_MSK;
-		wt[THRES_Threshold].inc = 10;
-		wt[THRES_Threshold].min = 20;
-		wt[THRES_Threshold].max = 8000;
-
-
-
-		wt[P_Active].ctrlReg = wt[P_Active].ctrlReg & ~UI_X100_MSK;
-		wt[P_Appearance].ctrlReg = wt[P_Appearance].ctrlReg & ~UI_X100_MSK;
-
-
-		wt[IT].ctrlReg = wt[I1].ctrlReg & ~UI_X100_MSK;
-		wt[IR].ctrlReg = wt[IR].ctrlReg & ~UI_X100_MSK;
-		wt[IS].ctrlReg = wt[IS].ctrlReg & ~UI_X100_MSK;
-
-	}
-
-	ANA_ADS_Ratio_Update();
 }
 void DISP_CTChange()
 {
 
-	if(*OSRegister[OS_CT_Denom].addr >= CT_VALUE && wt[DEF_Threshold].inc == 10)
+	if((*OSRegister[OS_CT_Denom].addr/(*OSRegister[OS_CT_Numer].addr)) >= *OSRegister[OS_CTRatio_Value].addr && wt[DEF_Threshold].inc == 10)
 	{
-		int16_t minValue = (uint16_t)(((float)*OSRegister[OS_CT_Denom].addr) * 0.03 + 0.5);;
-		if(minValue < 2)
-		{
-			minValue = 2;
-		}
+		int16_t minValue = 2;
+//		int16_t minValue = (uint16_t)(((float)*OSRegister[OS_CT_Denom].addr) * 0.03 + 0.5);;
+//		if(minValue < 2)
+//		{
+//			minValue = 2;
+//		}
 		//DEF
 		wt[DEF_Threshold].ctrlReg = wt[DEF_Threshold].ctrlReg | UI_X100_MSK;
 		wt[DEF_Threshold].inc = 1;
+		wt[DEF_Threshold].min = 1;
 		if(wt[DEF_Threshold].setValue <= wt[DEF_Threshold].min)
 		{
-			wt[DEF_Threshold].min = minValue * 4;
+		//	wt[DEF_Threshold].min = minValue * 4;
+			wt[DEF_Threshold].min = minValue;
 			wt[DEF_Threshold].setValue = wt[DEF_Threshold].min;
 		}
 		else
 		{
-			wt[DEF_Threshold].min = minValue * 4;
+		//	wt[DEF_Threshold].min = minValue * 4;
+			wt[DEF_Threshold].min = minValue;
 			wt[DEF_Threshold].setValue= wt[DEF_Threshold].min + wt[DEF_Threshold].inc ;
 		}
-		wt[DEF_Threshold].max = *OSRegister[OS_CT_Denom].addr;
-
+		//wt[DEF_Threshold].max = *OSRegister[OS_CT_Denom].addr;
+		wt[DEF_Threshold].max = 9999;
 
 
 		//INV
 		wt[INV_Threshold].ctrlReg = wt[INV_Threshold].ctrlReg | UI_X100_MSK;
 		wt[INV_Threshold].inc = 1;
+	//	wt[INV_Threshold].min = 1;
 		if(wt[INV_Threshold].setValue <= wt[INV_Threshold].min)
 		{
 			wt[INV_Threshold].min = minValue - 1;
 			wt[INV_Threshold].setValue = wt[INV_Threshold].min;
-		}
+		}//
 		else
 		{
 			wt[INV_Threshold].min = minValue - 1;
@@ -508,11 +728,12 @@ void DISP_CTChange()
 		//UC
 		wt[UC_Threshold].ctrlReg = wt[UC_Threshold].ctrlReg | UI_X100_MSK;
 		wt[UC_Threshold].inc = 1;
+		//wt[UC_Threshold].min = 0;
 		if(wt[UC_Threshold].setValue <= wt[UC_Threshold].min)
 		{
 			wt[UC_Threshold].min = minValue - 1;
 			wt[UC_Threshold].setValue = wt[UC_Threshold].min;
-		}
+ 		}
 		else
 		{
 			wt[UC_Threshold].min = minValue - 1;
@@ -522,7 +743,8 @@ void DISP_CTChange()
 
 		//short
 		wt[SHORT_Threshold].ctrlReg = wt[SHORT_Threshold].ctrlReg | UI_X100_MSK;
-		wt[SHORT_Threshold].inc = minValue;
+		wt[SHORT_Threshold].inc = 1;
+	//	wt[SHORT_Threshold].min = 1;
 		if(wt[SHORT_Threshold].setValue <= wt[SHORT_Threshold].min)
 		{
 			wt[SHORT_Threshold].min = minValue - 1;
@@ -539,6 +761,7 @@ void DISP_CTChange()
 		//starting time
 		wt[THRES_Threshold].ctrlReg = wt[THRES_Threshold].ctrlReg | UI_X100_MSK;
 		wt[THRES_Threshold].inc = 1;
+	//	wt[THRES_Threshold].min = 1;
 		if(wt[THRES_Threshold].setValue <= minValue)
 		{
 			wt[THRES_Threshold].min = minValue;
@@ -568,7 +791,7 @@ void DISP_CTChange()
 		wt[IR].ctrlReg = wt[IR].ctrlReg | UI_X100_MSK;
 		wt[IS].ctrlReg = wt[IS].ctrlReg | UI_X100_MSK;
 	}
-	else if(*OSRegister[OS_CT_Denom].addr < 80 && wt[DEF_Threshold].inc == 1)
+	else if((*OSRegister[OS_CT_Denom].addr/(*OSRegister[OS_CT_Numer].addr) < *OSRegister[OS_CTRatio_Value].addr) && wt[DEF_Threshold].inc == 1)
 	{
 
 		//DEF
@@ -584,7 +807,7 @@ void DISP_CTChange()
 			wt[DEF_Threshold].min = 40;
 			wt[DEF_Threshold].setValue= wt[DEF_Threshold].min + wt[DEF_Threshold].inc ;
 		}
-		wt[DEF_Threshold].max = 8000;
+		wt[DEF_Threshold].max = 30000;
 
 
 		//INV
@@ -600,7 +823,7 @@ void DISP_CTChange()
 			wt[INV_Threshold].min = 40;
 			wt[INV_Threshold].setValue= wt[INV_Threshold].min + wt[INV_Threshold].inc ;
 		}
-		wt[INV_Threshold].max = 8000;
+		wt[INV_Threshold].max = 30000;
 
 
 		wt[UC_Threshold].ctrlReg = wt[UC_Threshold].ctrlReg & ~UI_X100_MSK;
@@ -652,7 +875,7 @@ void DISP_CTChange()
 			wt[THRES_Threshold].min = 20;
 			wt[THRES_Threshold].setValue= wt[THRES_Threshold].min + wt[THRES_Threshold].inc ;
 		}
-		wt[THRES_Threshold].max = 8000;
+		wt[THRES_Threshold].max = 30000;
 
 
 
@@ -671,6 +894,10 @@ void DISP_CTChange()
 void SoftReset(void)
 {
 	//while(QSPI_Buf.Qspi_Command != qspi_idle);
+
+	HAL_RTCEx_BKUPWrite(&hrtc, aBKPDataReg[MOTOR_STATUS], OSRegister[OS_RLY_PRTOECT].value);
+
+	HAL_RTCEx_BKUPWrite(&hrtc, aBKPDataReg[Z_STATUS], OSRegister[OS_RLY_Z].value);
 	#define AIRCR_VECTKEY_MASK (0x05FA0000)
 
 	SCB->AIRCR= AIRCR_VECTKEY_MASK |0x04;
@@ -678,25 +905,28 @@ void SoftReset(void)
 uint8_t Safety_Test(void)
 {
 
-	if(HAL_GPIO_ReadPin(RLY2C_GPIO_Port, RLY2C_Pin) == GPIO_PIN_SET)
+	//if(*OSRegister[OS_Current_MAX].addr  > 0)
 	{
-		return ERR;
-	}
-	else if(HAL_GPIO_ReadPin(GPIOE, RLY1C_0_Pin) == GPIO_PIN_SET)
-	{
-		return ERR;
-	}
-	else if(HAL_GPIO_ReadPin(GPIOE, RLY1C_1_Pin) == GPIO_PIN_SET)
-	{
-		return ERR;
-	}
-	else if(HAL_GPIO_ReadPin(GPIOC, RLY1A_1_Pin) == GPIO_PIN_SET)
-	{
-		return ERR;
-	}
-	else if(HAL_GPIO_ReadPin(GPIOC, RLY1A_0_Pin) == GPIO_PIN_SET)
-	{
-		return ERR;
+		if(HAL_GPIO_ReadPin(RLY2C_GPIO_Port, RLY2C_Pin) == GPIO_PIN_SET)
+		{
+			return ERR;
+		}
+		else if(HAL_GPIO_ReadPin(GPIOE, RLY1C_0_Pin) == GPIO_PIN_SET)
+		{
+			return ERR;
+		}
+		else if(HAL_GPIO_ReadPin(GPIOE, RLY1C_1_Pin) == GPIO_PIN_SET)
+		{
+			return ERR;
+		}
+		else if(HAL_GPIO_ReadPin(GPIOC, RLY1A_1_Pin) == GPIO_PIN_SET)
+		{
+			return ERR;
+		}
+		else if(HAL_GPIO_ReadPin(GPIOC, RLY1A_0_Pin) == GPIO_PIN_SET)
+		{
+			return ERR;
+		}
 	}
 
 
@@ -705,22 +935,28 @@ uint8_t Safety_Test(void)
 void DISP_Restart(void)
 {
 	uint8_t resetTest = 0;
-	if(*OSRegister[OS_RESTART].addr == 1 && Safety_Test() == noERR)
+	if( *OSRegister[OS_Current_MAX].addr == 0)
 	{
-		for(uint16_t i = OS_RLY_PRTOECT ; i < OS_RLY_PRTOECT + 5; i ++)
+		resetFlag = 1;
+		Register_Write();
+	}
+	else
+	{
+		if(*OSRegister[OS_RESTART].addr == 1 && Safety_Test() == noERR)
 		{
-			if(OSRegister[i].value >= ERR)
+			for(uint16_t i = OS_RLY_PRTOECT ; i < OS_RLY_PRTOECT + 5; i ++)
 			{
-				resetTest++;
+				if(OSRegister[i].value >= ERR)
+				{
+					resetTest++;
+				}
+			}
+			if(resetTest == 0)
+			{
+				resetFlag = 1;
+				Register_Write();
 			}
 		}
-
-		if(resetTest == 0)
-		{
-			resetFlag = 1;
-			Register_Write();
-		}
-
 	}
 	*OSRegister[OS_RESTART].addr = 0 ;
 //	ELE_LWIP_Reset();
@@ -737,23 +973,104 @@ void DISP_Restore()
 	startflag = 1;
 	reversCnt = 0;
 	OSRegister[OS_Relay_Status].value = Relay_idle;
-	OSRegister[OS_RLY_Z].value = noERR;
 
 
-	DISP_FailSafe();
 
 
 	DISP_Display_Restore();
+
+	DISP_FailSafe();
 	// Weak Function for Trip Restore
 }
+
+void DISP_Test_9798()
+{
+    if(OSRegister[OS_MOTOR_STATUS].value == Stopped)
+    {
+		if(testFlag == 1)
+		{
+			testFlag = 0;
+			HAL_GPIO_WritePin(RLY2C_GPIO_Port, RLY2C_Pin, GPIO_PIN_RESET);
+		}
+		else
+		{
+			testFlag = 1;
+			HAL_GPIO_WritePin(RLY2C_GPIO_Port, RLY2C_Pin, GPIO_PIN_SET);
+		}
+    }
+}
+
+void DISP_Test_5758()
+{
+    if(OSRegister[OS_MOTOR_STATUS].value == Stopped)
+    {
+		if(testFlag == 1)
+		{
+			testFlag = 0;
+			HAL_GPIO_WritePin(GPIOC,RLY1A_1_Pin, GPIO_PIN_RESET);
+		}
+		else
+		{
+			testFlag = 1;
+			HAL_GPIO_WritePin(GPIOC,RLY1A_1_Pin, GPIO_PIN_SET);
+		}
+    }
+}
+
+void DISP_Test_0708()
+{
+
+
+    if(OSRegister[OS_MOTOR_STATUS].value == Stopped)
+    {
+		if(testFlag == 1)
+		{
+			testFlag = 0;
+			HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_RESET);
+		}
+		else
+		{
+			testFlag = 1;
+			HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_SET);
+		}
+    }
+
+}
+
+
+
+
 void DISP_Event_Return()
 {
 	Register_Write();
 }
+void KWH_Write(void)
+{
+	if(QSPI_Buf.Qspi_Command == qspi_idle)
+	{
+		aTxBuffer[0] = cur_kwh_addr;
+		aTxBuffer[1] = Psum;
+		aTxBuffer[2] = Rpsum;
+		aTxBuffer[3] = *OSRegister[OS_Remap_12].addr;
+		aTxBuffer[4] = *OSRegister[OS_Remap_13].addr;
+
+		aTxBuffer[5] = 0;
+		aTxBuffer[6] = 0;
+		aTxBuffer[7] = 0;
+		aTxBuffer[8] = 0;
+
+		QSPI_Buf.QSPI_addr = (4096 * (qspi_KWH_ADDR + cur_kwh_addr));
+		QSPI_Buf.size = 4096;
+		QSPI_Buf.Qspi_Command = qspi_KWH;
+
+		HAL_TIM_Base_Start_IT(&htim3);
+	}
+}
 void Register_Write(void)
 {
 
-	if(resetFlag == 1)
+	DISP_CTChange();
+	if(resetFlag == 1 && *OSRegister[OS_Current_MAX].addr > 0)
 	{
 		if(Safety_Test() == ERR)
 		{
@@ -762,8 +1079,6 @@ void Register_Write(void)
 	}
 	if(QSPI_Buf.Qspi_Command == qspi_idle)
 	{
-		HAL_TIM_Base_Start_IT(&htim3);
-
 		for(uint16_t i = 0 ; i < 2048 ; i ++)
 		{
 			aTxBuffer[i]= *OSRegister[i].addr;
@@ -774,6 +1089,7 @@ void Register_Write(void)
 		QSPI_Buf.QSPI_addr = 4096 * bkflag;
 		QSPI_Buf.size = 4096;
 		QSPI_Buf.Qspi_Command = qspi_write;
+		HAL_TIM_Base_Start_IT(&htim3);
 	}
 }
 
@@ -782,9 +1098,8 @@ void CAL_Write(void)
 {
 	if(QSPI_Buf.Qspi_Command == qspi_idle)
 	{
-		HAL_TIM_Base_Start_IT(&htim3);
 
-		aTxBuffer[OS_INIT_TEMP]= INIT_TEMP;
+		aTxBuffer[OS_INIT_TEMP] = INIT_TEMP;
 		aTxBuffer[OS_EOCR_Version] = *OSRegister[OS_EOCR_Version].addr;
 
 		for(uint8_t i = 0 ; i < 38 ; i ++)
@@ -800,6 +1115,7 @@ void CAL_Write(void)
 		QSPI_Buf.QSPI_addr = 4096;
 		QSPI_Buf.size = 4096;
 		QSPI_Buf.Qspi_Command = qspi_write;
+		HAL_TIM_Base_Start_IT(&htim3);
 	}
 }
 void DISP_Modbus()
@@ -827,6 +1143,14 @@ void DISP_MTR_Reset()
 
 void DISP_Factory_Reset()
 {
+
+//	ELE_QSPI_Read(4096 * CAL_ADDR, (uint8_t*)aRxBuffer, 4096);
+//	for(uint8_t i = 0 ; i < 6 ; i ++)
+//	{
+//		*OSRegister[OS_SERIALNUM0 + i].addr = aRxBuffer[OS_SERIALNUM0 + i];
+//		*OSRegister[OS_Modbus_MAC1 + i].addr = aRxBuffer[OS_Modbus_MAC1 + i];
+//	}
+
 	for(uint16_t i = 0 ; i < 2048 ; i ++)
 	{
 		if(( OS_DEF_R_Gain > i ||  i > OS_DEF_DL31_intercepte)
@@ -838,7 +1162,10 @@ void DISP_Factory_Reset()
 			*OSRegister[i].addr = 0;
 		}
 	}
-	for(uint8_t i = 0 ; i < 211 ; i ++)
+
+
+
+	for(uint8_t i = 0 ; i < 203 ; i ++)
 	{
 		wt[i].setValue = wt[i].defaultValue;
 	}
@@ -848,29 +1175,34 @@ void DISP_Factory_Reset()
 		*OSRegister[OS_R_Gain + i].addr = *OSRegister[OS_DEF_R_Gain + i].addr;
 	}
 	Psum =  0;
-	HAL_RTCEx_BKUPWrite(&hrtc, aBKPDataReg[actPowerKWH], Psum);
-
 	Rpsum = 0;
-	HAL_RTCEx_BKUPWrite(&hrtc, aBKPDataReg[reactPowerKWH], Rpsum);
-
-	wt[P_Hours].setValue = 0;
 	*OSRegister[OS_Remap_13].addr = 0;
 	*OSRegister[OS_Remap_12].addr = 0;
 	*OSRegister[OS_Active_KWH].addr = 0;
 	*OSRegister[OS_Reactive_KWH].addr = 0;
-	*OSRegister[OS_Verification].addr = INIT_TEMP;
 
+	wt[P_Hours].setValue = 0;
+	*OSRegister[OS_Verification].addr = INIT_TEMP;
+	*OSRegister[OS_Watchdog].addr = 0;
+
+	*OSRegister[OS_CTRatio_Value].addr = 20;
+	Network_SAVE();
 	DISP_MTR_Reset();
 	DISP_CTChange();
 	DISP_CT_Update();
+	PT100_INIT();
 }
 
 void DISP_TimeSync()
 {
-	if(sntpFlag == 0)
+//	if(wt[TIME_OnOff].setValue == wt[TIME_OnOff].min)
+//	{
+//		ELE_SNTP_INIT();
+//		sntp_stop();
+//	}
+//	else
 	{
-		sntpFlag = 1;
-		//sntp_request();
+		ELE_SNTP_INIT();
 	}
 }
 void DISP_RTU_BaudRate()
@@ -949,10 +1281,11 @@ int main(void)
   MX_TIM10_Init();
   MX_TIM3_Init();
   MX_TIM6_Init();
+  MX_IWDG_Init();
   /* USER CODE BEGIN 2 */
 
   ELE_Init();
-
+ // ethernetif_set_link(&gnetif);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -962,17 +1295,92 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-	ethernetif_set_link(&gnetif);
-	if(LwipReinitFlag == 0 && acceptFlag == 0 && ethlinkFlag == 1)
+
+
+	if(wt[MODBUS_TCPRTU].setValue == 0)
 	{
-	  if(wt[MODBUS_TCPRTU].setValue == 0)
-	  {
+		ethernetif_set_link(&gnetif);
+		if(LwipReinitFlag == 0 && acceptFlag == 0 && ethlinkFlag == 1 && modbusDataFlag == 0)
+		{
 		  MX_LWIP_Process();
+		  eMBPoll();
+		}
+	}
+	else
+	{
+	  // [수정] 리부트 없는 강력한 통신 복구: USART2 하드웨어 모듈 강제 리셋
+	  static uint32_t de_high_start_tick = 0;
+	  uint8_t hardware_error = 0;
+
+	  // 1. 하드웨어 고착 및 에러 감시
+	  // A. DE 핀 고착 (0.5초 이상 점유)
+	  if (HAL_GPIO_ReadPin(DE_485_GPIO_Port, DE_485_Pin) == GPIO_PIN_SET)
+	  {
+		  if (de_high_start_tick == 0) de_high_start_tick = HAL_GetTick();
+		  if (HAL_GetTick() - de_high_start_tick > 500) hardware_error = 1;
+	  }
+	  else de_high_start_tick = 0;
+
+	  // B. UART 에러 플래그 감시
+	  if (__HAL_UART_GET_FLAG(&huart2, UART_FLAG_ORE) || __HAL_UART_GET_FLAG(&huart2, UART_FLAG_NE) || 
+          __HAL_UART_GET_FLAG(&huart2, UART_FLAG_FE) || __HAL_UART_GET_FLAG(&huart2, UART_FLAG_PE))
+	  {
+		  hardware_error = 1;
 	  }
 
-	  eMBPoll();
+	  // 2. 에러 발생 시 '하드웨어 강제 리셋' 실행 (리부트 없음)
+	  if (hardware_error)
+	  {
+		  de_high_start_tick = 0;
+		  HAL_GPIO_WritePin(DE_485_GPIO_Port, DE_485_Pin, GPIO_PIN_RESET); // 즉시 버스 점유 해제
+		  
+		  eMBDisable(); // Modbus 중지
+		  
+		  // [핵심] USART2 하드웨어 자체를 물리적으로 리셋 (RCC 제어)
+		  __HAL_RCC_USART2_FORCE_RESET();
+		  HAL_Delay(10); // 리셋 안정화 시간
+		  __HAL_RCC_USART2_RELEASE_RESET();
+		  
+		  // 에러 플래그 청소 및 재설정
+		  __HAL_UART_CLEAR_IT(&huart2, UART_CLEAR_OREF | UART_CLEAR_NEF | UART_CLEAR_FEF | UART_CLEAR_PEF);
+		  HAL_UART_DeInit(&huart2);
+		  MX_USART2_UART_Init();
+		  __HAL_UART_ENABLE_IT(&huart2, UART_IT_RXNE);
+		  
+		  eMBEnable(); // Modbus 재시작
+	  }
+	  
+	  // 3. 논리적 고착 감시 (10초간 무응답 시 가벼운 초기화)
+	  static uint32_t last_mb_ok_tick = 0;
+	  uint32_t now = HAL_GetTick();
+	  
+	  if (modbusDataFlag != 0) {
+		  last_mb_ok_tick = now;
+	  }
+	  if (last_mb_ok_tick == 0) last_mb_ok_tick = now;
+
+	  if (now > 30000 && (now - last_mb_ok_tick > 10000))
+	  {
+		  HAL_GPIO_WritePin(DE_485_GPIO_Port, DE_485_Pin, GPIO_PIN_RESET);
+		  eMBDisable();
+		  HAL_UART_DeInit(&huart2);
+		  MX_USART2_UART_Init();
+		  __HAL_UART_ENABLE_IT(&huart2, UART_IT_RXNE);
+		  eMBEnable();
+		  last_mb_ok_tick = now;
+	  }
+
+	  // 4. Modbus RTU Poll 처리
+	  static uint32_t last_rtu_poll = 0;
+	  if(now - last_rtu_poll >= 2 && modbusDataFlag == 0)
+	  {
+		  eMBPoll();
+		  last_rtu_poll = now;
+	  }
 	}
-	HAL_Delay(2);
+	lwipWatchDog = 0;
+	IWDG->KR = 0xAAAA;
+	//HAL_Delay(1);
   }
   /* USER CODE END 3 */
 }
@@ -997,9 +1405,10 @@ void SystemClock_Config(void)
   __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
   /** Initializes the CPU, AHB and APB busses clocks
   */
-  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE|RCC_OSCILLATORTYPE_LSE;
+  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE|RCC_OSCILLATORTYPE_LSE|RCC_OSCILLATORTYPE_LSI;
   RCC_OscInitStruct.HSEState = RCC_HSE_ON;
   RCC_OscInitStruct.LSEState = RCC_LSE_ON;
+  RCC_OscInitStruct.LSIState = RCC_LSI_ON;
   RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
   RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
   RCC_OscInitStruct.PLL.PLLM = 8;
@@ -1081,7 +1490,7 @@ static void MX_ADC1_Init(void)
   */
   multimode.Mode = ADC_DUALMODE_REGSIMULT;
   multimode.DMAAccessMode = ADC_DMAACCESSMODE_2;
-  multimode.TwoSamplingDelay = ADC_TWOSAMPLINGDELAY_5CYCLES;
+  multimode.TwoSamplingDelay = ADC_TWOSAMPLINGDELAY_10CYCLES;
   if (HAL_ADCEx_MultiModeConfigChannel(&hadc1, &multimode) != HAL_OK)
   {
     Error_Handler();
@@ -1090,7 +1499,7 @@ static void MX_ADC1_Init(void)
   */
   sConfig.Channel = ADC_CHANNEL_VREFINT;
   sConfig.Rank = ADC_REGULAR_RANK_1;
-  sConfig.SamplingTime = ADC_SAMPLETIME_15CYCLES;
+  sConfig.SamplingTime = ADC_SAMPLETIME_480CYCLES;
   if (HAL_ADC_ConfigChannel(&hadc1, &sConfig) != HAL_OK)
   {
     Error_Handler();
@@ -1098,6 +1507,7 @@ static void MX_ADC1_Init(void)
   /** Configure for the selected ADC regular channel its corresponding rank in the sequencer and its sample time.
   */
   sConfig.Rank = ADC_REGULAR_RANK_2;
+  sConfig.SamplingTime = ADC_SAMPLETIME_480CYCLES;
   if (HAL_ADC_ConfigChannel(&hadc1, &sConfig) != HAL_OK)
   {
     Error_Handler();
@@ -1105,6 +1515,7 @@ static void MX_ADC1_Init(void)
   /** Configure for the selected ADC regular channel its corresponding rank in the sequencer and its sample time.
   */
   sConfig.Rank = ADC_REGULAR_RANK_3;
+  sConfig.SamplingTime = ADC_SAMPLETIME_480CYCLES;
   if (HAL_ADC_ConfigChannel(&hadc1, &sConfig) != HAL_OK)
   {
     Error_Handler();
@@ -1152,7 +1563,7 @@ static void MX_ADC2_Init(void)
   */
   sConfig.Channel = ADC_CHANNEL_3;
   sConfig.Rank = ADC_REGULAR_RANK_1;
-  sConfig.SamplingTime = ADC_SAMPLETIME_15CYCLES;
+  sConfig.SamplingTime = ADC_SAMPLETIME_56CYCLES;
   if (HAL_ADC_ConfigChannel(&hadc2, &sConfig) != HAL_OK)
   {
     Error_Handler();
@@ -1161,6 +1572,7 @@ static void MX_ADC2_Init(void)
   */
   sConfig.Channel = ADC_CHANNEL_4;
   sConfig.Rank = ADC_REGULAR_RANK_2;
+  sConfig.SamplingTime = ADC_SAMPLETIME_56CYCLES;
   if (HAL_ADC_ConfigChannel(&hadc2, &sConfig) != HAL_OK)
   {
     Error_Handler();
@@ -1169,6 +1581,7 @@ static void MX_ADC2_Init(void)
   */
   sConfig.Channel = ADC_CHANNEL_6;
   sConfig.Rank = ADC_REGULAR_RANK_3;
+  sConfig.SamplingTime = ADC_SAMPLETIME_56CYCLES;
   if (HAL_ADC_ConfigChannel(&hadc2, &sConfig) != HAL_OK)
   {
     Error_Handler();
@@ -1631,6 +2044,32 @@ static void MX_TIM6_Init(void)
 }
 
 /**
+  * @brief IWDG Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_IWDG_Init(void)
+{
+
+  /* USER CODE BEGIN IWDG_Init 0 */
+
+  /* USER CODE END IWDG_Init 0 */
+
+  /* USER CODE BEGIN IWDG_Init 1 */
+
+  /* USER CODE END IWDG_Init 1 */
+  IWDG->KR = 0x5555;   // Enable access to PR and RLR registers
+  IWDG->PR = 0x06;     // Prescaler: 256 (32kHz / 256 = 125Hz)
+  IWDG->RLR = 625;     // Reload: 625 (625 / 125Hz = 5 seconds)
+  IWDG->KR = 0xAAAA;   // Refresh
+  IWDG->KR = 0xCCCC;   // Start IWDG
+  /* USER CODE BEGIN IWDG_Init 2 */
+
+  /* USER CODE END IWDG_Init 2 */
+
+}
+
+/**
   * @brief TIM7 Initialization Function
   * @param None
   * @retval None
@@ -1818,7 +2257,7 @@ static void MX_UART8_Init(void)
   * @param None
   * @retval None
   */
-static void MX_USART2_UART_Init(void)
+void MX_USART2_UART_Init(void)
 {
 
   /* USER CODE BEGIN USART2_Init 0 */
@@ -2053,14 +2492,17 @@ void LED_Operator(void)
 	case Stopped:
 		HAL_GPIO_WritePin(GPIOE, LED_R_Pin,GPIO_PIN_SET);
 		HAL_GPIO_WritePin(GPIOE, LED_G_Pin, GPIO_PIN_RESET);
+		HAL_GPIO_WritePin(GPIOE, LED_O_Pin, GPIO_PIN_RESET);
 		break;
 	case Starting:
 		HAL_GPIO_WritePin(GPIOE, LED_R_Pin,GPIO_PIN_RESET);
 		HAL_GPIO_TogglePin(GPIOE, LED_G_Pin);
+		HAL_GPIO_WritePin(GPIOE, LED_O_Pin, GPIO_PIN_RESET);
 		break;
 	case Running:
 		HAL_GPIO_WritePin(GPIOE, LED_R_Pin,GPIO_PIN_RESET);
 		HAL_GPIO_WritePin(GPIOE, LED_G_Pin, GPIO_PIN_SET);
+		HAL_GPIO_WritePin(GPIOE, LED_O_Pin, GPIO_PIN_RESET);
 		break;
 	case Overloading:
 		HAL_GPIO_WritePin(GPIOE, LED_R_Pin,GPIO_PIN_RESET);
@@ -2073,13 +2515,26 @@ void LED_Operator(void)
 	{
 		HAL_GPIO_WritePin(GPIOE, LED_O_Pin, GPIO_PIN_SET);
 	}
+//	HAL_GPIO_TogglePin(GPIOE, LED_O_Pin|LED_R_Pin|LED_G_Pin);
+}
+void ELE_SNTP_INIT(void)
+{
+	ip_addr_t ELE_sntp;
+	char temp[16];
+
+
+	if(*OSRegister[OS_SNTP_IP1].addr == 0 || *OSRegister[OS_SNTP_IP2].addr == 0)
+	{
+		sprintf(temp,"%03d.%03d.%03d.%03d",203,248,240,103);
+	}
 	else
 	{
-		HAL_GPIO_WritePin(GPIOE, LED_O_Pin, GPIO_PIN_RESET);
+		sprintf(temp,"%03d.%03d.%03d.%03d",*OSRegister[OS_SNTP_IP1].addr,*OSRegister[OS_SNTP_IP2].addr,*OSRegister[OS_SNTP_IP3].addr,*OSRegister[OS_SNTP_IP4].addr);
 	}
-//	HAL_GPIO_TogglePin(GPIOE, LED_O_Pin|LED_R_Pin|LED_G_Pin);
-
+	ELE_sntp.addr = inet_addr(temp);
+	sntp_setserver(0, &ELE_sntp);
 }
+
 void ELE_Init(void)
 {
 
@@ -2088,6 +2543,9 @@ void ELE_Init(void)
 	HAL_Delay(100);
 
 	Data_init();  		  //Data INIT
+
+
+
 
 	Network_SAVE();		 //IP BACKUP SAVE
 
@@ -2105,37 +2563,32 @@ void ELE_Init(void)
 
 	HAL_Delay(100);
 
+	PT100_INIT();
 	MX_LWIP_Init();		//LWIP Init
 
 	ModbusInit();		//Modbus Init
-	//sntp_requestOper();
-	//ntp_enabled();
 
 
-	sntp_init();
-
-	char temp[16];
-	//sprintf(temp,"%03d.%03d.%03d.%03d",*OSRegister[OS_SNTP_IP1].addr,*OSRegister[OS_SNTP_IP2].addr,*OSRegister[OS_SNTP_IP3].addr,*OSRegister[OS_SNTP_IP4].addr);
-	ip_addr_t ELE_sntp;
-	sprintf(temp,"%03d.%03d.%03d.%03d",203,248,240,103);
-	ELE_sntp.addr = inet_addr(temp);
-	sntp_setserver(0, &ELE_sntp);
-
-
-	//localtime(_timer);
-
+//	sntp_init();  //SNTP Init
+//	ELE_SNTP_INIT();    //ELE SNTP Init
 
 
 	DISP_FailSafe();
 
-	HAL_RTC_GetTime(&hrtc, &sTime, FORMAT_BCD);
-	wt[TIME_HH].setValue = B2D(sTime.Hours);
-	wt[TIME_MM].setValue = B2D(sTime.Minutes);
-	wt[TIME_SS].setValue = B2D(sTime.Seconds);
-	HAL_RTC_GetDate(&hrtc, &sDate, FORMAT_BCD);
-	wt[DATE_DD].setValue = B2D(sDate.Date);
-	wt[DATE_MM].setValue = B2D(sDate.Month);
-	wt[DATE_YYYY].setValue = B2D(sDate.Year);
+	TRIP_CHECK_INIT();
+
+
+	HAL_RTC_GetTime(&hrtc, &sTime, RTC_FORMAT_BIN);
+	HAL_RTC_GetDate(&hrtc, &sDate, RTC_FORMAT_BIN);
+	wt[TIME_HH].setValue =(int16_t)(sTime.Hours);
+	wt[TIME_MM].setValue = (int16_t)(sTime.Minutes);
+	wt[TIME_SS].setValue = (int16_t)(sTime.Seconds);
+
+	wt[DATE_DD].setValue = (int16_t)(sDate.Date);
+	wt[DATE_MM].setValue = (int16_t)(sDate.Month);
+	wt[DATE_YYYY].setValue = (int16_t)(sDate.Year);
+
+
 
 	DISP_VALUE_INIT();
 
@@ -2171,6 +2624,34 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef* hadc)
 		//LED_Operator();
 	}
 
+}
+
+void HAL_ADC_ErrorCallback(ADC_HandleTypeDef* hadc)
+{
+	if(hadc->Instance == ADC1 || hadc->Instance == ADC2)
+	{
+		HAL_ADC_Stop_DMA(hadc);
+	}
+}
+
+void HAL_SPI_ErrorCallback(SPI_HandleTypeDef *hspi)
+{
+	if(hspi->Instance == SPI2)
+	{
+		HAL_SPI_DMAStop(hspi);
+
+		// [수정 2] 에러 발생 시 보호 로직 변수 강제 초기화 (LED 고착 방지)
+		extern uint8_t invFlag;
+		invFlag = 0;
+		for(int i=0; i<30; i++) {
+			extern protect_buffer protectBuf[];
+			protectBuf[i].Duration = 0;
+		}
+
+		hspi->State = HAL_SPI_STATE_READY;
+		hspi->ErrorCode = HAL_SPI_ERROR_NONE;
+		__HAL_SPI_CLEAR_OVRFLAG(hspi);
+	}
 }
 
 void ELE_RUN_Check(void)
@@ -2234,79 +2715,83 @@ void Relay_Operation(void)
 {
 	static uint8_t ARMcnt = 0;
 
-	if(OSRegister[OS_RLY_PRTOECT].value >= ERR)
+	if(testFlag == 0)
 	{
-		HAL_GPIO_WritePin(RLY2C_GPIO_Port, RLY2C_Pin, GPIO_PIN_SET);
-	}
-	else
-	{
-		HAL_GPIO_WritePin(RLY2C_GPIO_Port, RLY2C_Pin, GPIO_PIN_RESET);
-    }
-
-	if(*OSRegister[OS_ALR_STATUS].addr > 0)
-	{
-		if(OSRegister[OS_RLY_ARM].value >= ERR)
+		if(OSRegister[OS_RLY_PRTOECT].value >= ERR)
 		{
-			if(*OSRegister[OS_ALR_MODE].addr == 0)
+			HAL_GPIO_WritePin(RLY2C_GPIO_Port, RLY2C_Pin, GPIO_PIN_SET);
+		}
+		else
+		{
+			HAL_GPIO_WritePin(RLY2C_GPIO_Port, RLY2C_Pin, GPIO_PIN_RESET);
+		}
+
+		if(*OSRegister[OS_ALR_STATUS].addr > 0)
+		{
+			if(OSRegister[OS_RLY_ARM].value >= ERR)
 			{
-				HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_SET);
-			}
-			else if(*OSRegister[OS_ALR_MODE].addr == 1)
-			{
-				HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_RESET);
-			}
-			else
-			{
-				if(ARMcnt >200)
+				if(*OSRegister[OS_ALR_MODE].addr == 0)
 				{
-					HAL_GPIO_TogglePin(GPIOC, RLY1A_0_Pin);
-					ARMcnt = 0;
+					HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_SET);
+				}
+				else if(*OSRegister[OS_ALR_MODE].addr == 1)
+				{
+					HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_RESET);
 				}
 				else
 				{
-					ARMcnt ++;
+					if(ARMcnt >200)
+					{
+						HAL_GPIO_TogglePin(GPIOC, RLY1A_0_Pin);
+						ARMcnt = 0;
+					}
+					else
+					{
+						ARMcnt ++;
+					}
+				}
+			}
+			else
+			{
+				if(*OSRegister[OS_ALR_MODE].addr == 1)
+				{
+					HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_SET);
+				}
+				else
+				{
+					HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_RESET);
 				}
 			}
 		}
 		else
 		{
-			if(*OSRegister[OS_ALR_MODE].addr == 1)
-			{
-				HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_SET);
-			}
-			else
-			{
-				HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_RESET);
-			}
+			HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_RESET);
 		}
+
+		if(OSRegister[OS_RLY_Z].value >= ERR)
+		{
+			HAL_GPIO_WritePin(GPIOC,RLY1A_1_Pin, GPIO_PIN_SET);
+		}
+		else HAL_GPIO_WritePin(GPIOC,RLY1A_1_Pin, GPIO_PIN_RESET);
+
+
+
+		if(OSRegister[OS_RLY_LOGIC0].value >= ERR)
+		{
+			HAL_GPIO_WritePin(GPIOE,RLY1C_0_Pin, GPIO_PIN_SET);
+		}
+		else HAL_GPIO_WritePin(GPIOE,RLY1C_0_Pin, GPIO_PIN_RESET);
+
+		if(OSRegister[OS_RLY_LOGIC1].value >= ERR)
+		{
+			HAL_GPIO_WritePin(GPIOE,RLY1C_1_Pin, GPIO_PIN_SET);
+		}
+		else HAL_GPIO_WritePin(GPIOE,RLY1C_1_Pin, GPIO_PIN_RESET);
 	}
-	else
-	{
-		HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_RESET);
-	}
-
-	if(OSRegister[OS_RLY_Z].value >= ERR)
-	{
-		HAL_GPIO_WritePin(GPIOC,RLY1A_1_Pin, GPIO_PIN_SET);
-	}
-	else HAL_GPIO_WritePin(GPIOC,RLY1A_1_Pin, GPIO_PIN_RESET);
-
-
-
-	if(OSRegister[OS_RLY_LOGIC0].value >= ERR)
-	{
-		HAL_GPIO_WritePin(GPIOE,RLY1C_0_Pin, GPIO_PIN_SET);
-	}
-	else HAL_GPIO_WritePin(GPIOE,RLY1C_0_Pin, GPIO_PIN_RESET);
-
-	if(OSRegister[OS_RLY_LOGIC1].value >= ERR)
-	{
-		HAL_GPIO_WritePin(GPIOE,RLY1C_1_Pin, GPIO_PIN_SET);
-	}
-	else HAL_GPIO_WritePin(GPIOE,RLY1C_1_Pin, GPIO_PIN_RESET);
-
 
 }
+
+
 void Data_Copy(void)
 {
 	for(uint16_t i = 0 ; i < 2048 ; i ++)
@@ -2328,25 +2813,98 @@ void Data_Copy(void)
 		else *OSRegister[notflashBuf[i]].addr = 0;
 
 	}
-	Psum = HAL_RTCEx_BKUPRead(&hrtc, aBKPDataReg[actPowerKWH]);
-	Rpsum = HAL_RTCEx_BKUPRead(&hrtc, aBKPDataReg[reactPowerKWH]);
+	uint16_t Ktemp[8] = {0};
+	uint16_t qspi_start_step = 0;
+	uint16_t qspi_cnt_step = 0;
+	uint16_t qspi_end_step = 0;
 
-	if(Psum == 0)
+	for(uint16_t i = 0; i < POWER_NBR; i ++)
 	{
-		Psum = *OSRegister[OS_Active_KWH].addr;
+		ELE_QSPI_Read((4096 * (qspi_KWH_ADDR + i)), (uint8_t*)Ktemp, 16);
+		if(Ktemp[0] != 0xFFFF)
+		{
+			qspi_start_step = i;
+			qspi_cnt_step++;
+			break;
+		}
+	}
+
+	for(uint16_t i = qspi_start_step ; i < (POWER_NBR); i ++)
+	{
+		ELE_QSPI_Read((4096 * (qspi_KWH_ADDR + i)), (uint8_t*)Ktemp, 16);
+		if(Ktemp[0] == 0xFFFF)
+		{
+			qspi_end_step = i;
+			break;
+		}
+	}
+
+
+
+	if(qspi_cnt_step == 0)
+	{
+		Psum = 0;
+		Rpsum = 0;
+		cur_kwh_addr = 0;
+		*OSRegister[OS_Active_KWH].addr = 0;
+		*OSRegister[OS_Reactive_KWH].addr = 0;
+
+		*OSRegister[OS_Remap_12].addr = 0;
+		*OSRegister[OS_Remap_13].addr = 0;
+
 	}
 	else
 	{
-		*OSRegister[OS_Active_KWH].addr = Psum;
+
+		if(qspi_end_step == 0)
+		{
+			ELE_QSPI_Read((4096 * (qspi_KWH_ADDR + (POWER_NBR))), (uint8_t*)Ktemp, 16);
+		}
+		else
+		{
+			ELE_QSPI_Read((4096 * (qspi_KWH_ADDR + (qspi_end_step - 1))), (uint8_t*)Ktemp, 16);
+		}
+
+		cur_kwh_addr = Ktemp[0];
+		Psum = Ktemp[1];
+		Rpsum = Ktemp[2];
+		*OSRegister[OS_Active_KWH].addr = Ktemp[1];
+		*OSRegister[OS_Reactive_KWH].addr = Ktemp[2];
+		*OSRegister[OS_Remap_12].addr = Ktemp[3];
+		*OSRegister[OS_Remap_13].addr = Ktemp[4];
+
+		if(cur_kwh_addr > 500 ||  Ktemp[5] > 0 ||  Ktemp[6] > 0 ||  Ktemp[7] > 0)
+		{
+			for(uint8_t i = 0 ; i < 10 ; i ++)
+			{
+				ELE_QSPI_Read((4096 * (qspi_KWH_ADDR + (qspi_end_step - i))), (uint8_t*)Ktemp, 16);
+				if(cur_kwh_addr < 500 ||  Ktemp[5] == 0 ||  Ktemp[6] == 0 ||  Ktemp[7] == 0)
+				{
+					cur_kwh_addr = Ktemp[0];
+					Psum = Ktemp[1];
+					Rpsum = Ktemp[2];
+					*OSRegister[OS_Active_KWH].addr = Ktemp[1];
+					*OSRegister[OS_Reactive_KWH].addr = Ktemp[2];
+					*OSRegister[OS_Remap_12].addr = Ktemp[3];
+					*OSRegister[OS_Remap_13].addr = Ktemp[4];
+					break;
+				}
+			}
+		}
 	}
-	if(Rpsum == 0)
+
+	if(cur_kwh_addr > 500 ||  Ktemp[5] > 0 ||  Ktemp[6] > 0 ||  Ktemp[7] > 0)
 	{
-		Psum = *OSRegister[OS_Reactive_KWH].addr;
+		Psum = 0;
+		Rpsum = 0;
+		cur_kwh_addr = 0;
+		*OSRegister[OS_Active_KWH].addr = 0;
+		*OSRegister[OS_Reactive_KWH].addr = 0;
+
+		*OSRegister[OS_Remap_12].addr = 0;
+		*OSRegister[OS_Remap_13].addr = 0;
 	}
-	else
-	{
-		*OSRegister[OS_Reactive_KWH].addr = Rpsum;
-	}
+
 }
 
 void Data_init(void)
@@ -2389,11 +2947,48 @@ void Data_init(void)
 	  }
 	  else
 	  {
+		ELE_QSPI_Read(4096 * BACKUP_ADDR, (uint8_t*)aRxBuffer, 4096);
+		if(aRxBuffer[OS_INIT_TEMP] == INIT_TEMP)
+		{
+			*OSRegister[OS_EOCR_Version].addr = aRxBuffer[OS_EOCR_Version];
+			for(uint8_t i = 0 ; i < 38 ; i ++)
+			{
+				*OSRegister[OS_DEF_R_Gain + i].addr = aRxBuffer[OS_DEF_R_Gain + i];
+			}
+			for(uint8_t i = 0 ; i < 6 ; i ++)
+			{
+				*OSRegister[OS_SERIALNUM0 + i].addr = aRxBuffer[OS_SERIALNUM0 + i];
+				*OSRegister[OS_Modbus_MAC1 + i].addr = aRxBuffer[OS_Modbus_MAC1 + i];
+			}
+
+
+			ELE_QSPI_Read(0, (uint8_t*)aRxBuffer, 4096);
+
+			if(aRxBuffer[OS_Verification] != INIT_TEMP)
+			{
+				ELE_QSPI_Read(4096 * BACKUP_ADDR, (uint8_t*)aRxBuffer, 4096);
+				if(aRxBuffer[OS_Verification] != INIT_TEMP)
+				{
+					DISP_Factory_Reset();
+				}
+				else
+				{
+					Data_Copy();
+				}
+			}
+			else
+			{
+				Data_Copy();
+			}
+		}
+		else
+		{
 		 CAL_Write();
 
 		 while(QSPI_Buf.Qspi_Command != qspi_idle);
 
 		 DISP_Factory_Reset();
+		}
 
 	  }
 
@@ -2442,6 +3037,8 @@ void History_Event(uint8_t num)
 		}
 		break;
 	case PTT_I_PL:
+//		switch(*OSRegister[OS_STATUS_PLI].addr)
+//		{
 		intValue = *OSRegister[OS_STATUS_PLI].addr;
 		break;
 	case PTT_I_UB:
@@ -2574,7 +3171,7 @@ void History_Event(uint8_t num)
 	wt[EVT1_HH].setValue = (int16_t)(sTime.Hours);
 	wt[EVT1_MM].setValue = (int16_t)(sTime.Minutes);
 	wt[EVT1_SS].setValue = (int16_t)(sTime.Seconds);
-	wt[EVT1_YYYY].setValue = (int16_t)(sDate.Year);
+	wt[EVT1_YYYY].setValue = 2000 + (int16_t)(sDate.Year);
 	wt[EVT1_MN].setValue = (int16_t)(sDate.Month);
 	wt[EVT1_DD].setValue = (int16_t)(sDate.Date);
 	*OSRegister[OS_EVT1_R].addr = *OSRegister[OS_Voltage_R].addr ;
@@ -2749,12 +3346,84 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
   static uint16_t cnt100ms = 0;
   if (htim->Instance ==TIM8)
   {
-	  ANA_ADS_SPI_DMA_Start();
+	  static uint32_t last_spi_update = 0;
+	  static uint8_t spi_timeout_count = 0;
+	  
+	  HAL_StatusTypeDef status = ANA_ADS_SPI_DMA_Start();
+	  
+	  if (status == HAL_OK)
+	  {
+		  spi_timeout_count = 0;
+		  last_spi_update = HAL_GetTick();
+	  }
+	  else if (status == HAL_BUSY)
+	  {
+		  spi_timeout_count++;
+		  
+		  // SPI가 50ms 이상 BUSY 상태면 강제 리셋 (5회 * 10ms)
+		  if (spi_timeout_count >= 5)
+		  {
+			  // 강력한 하드웨어 리셋
+			  HAL_SPI_DMAStop(&hspi2);
+			  HAL_DMA_Abort(hspi2.hdmarx);
+			  HAL_DMA_Abort(hspi2.hdmatx);
+			  
+			  CLEAR_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
+			  __HAL_SPI_DISABLE_IT(&hspi2, SPI_IT_TXE | SPI_IT_RXNE | SPI_IT_ERR);
+			  CLEAR_BIT(hspi2.Instance->CR2, SPI_CR2_RXDMAEN | SPI_CR2_TXDMAEN);
+			  
+			  hspi2.State = HAL_SPI_STATE_READY;
+			  hspi2.ErrorCode = HAL_SPI_ERROR_NONE;
+			  hspi2.RxXferCount = 0;
+			  hspi2.TxXferCount = 0;
+			  
+			  hspi2.hdmarx->State = HAL_DMA_STATE_READY;
+			  hspi2.hdmatx->State = HAL_DMA_STATE_READY;
+			  
+			  SET_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
+			  __HAL_SPI_CLEAR_OVRFLAG(&hspi2);
+			  
+			  spi_timeout_count = 0;
+			  last_spi_update = HAL_GetTick();
+			  ANA_ADS_SPI_DMA_Start();
+		  }
+	  }
+	  else
+	  {
+		  // HAL_ERROR 등 다른 에러
+		  HAL_SPI_DMAStop(&hspi2);
+		  CLEAR_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
+		  SET_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
+		  __HAL_SPI_CLEAR_OVRFLAG(&hspi2);
+		  hspi2.State = HAL_SPI_STATE_READY;
+		  hspi2.ErrorCode = HAL_SPI_ERROR_NONE;
+		  last_spi_update = HAL_GetTick();
+		  ANA_ADS_SPI_DMA_Start();
+	  }
+	  
+	  // SPI DMA 완료 콜백이 호출되지 않았을 때 강제 처리
+	  // (DMA가 완료되었지만 RTU 통신 중 인터럽트 비활성화로 콜백이 누락된 경우)
+	  uint32_t now = HAL_GetTick();
+	  if (hspi2.State == HAL_SPI_STATE_BUSY_TX_RX && last_spi_update > 0)
+	  {
+		  // DMA 전송이 시작된 후 5ms 이상 지났으면 강제로 완료 처리
+		  if (now - last_spi_update > 5)
+		  {
+			  // DMA가 실제로 완료되었는지 확인 (RxXferCount가 0이면 완료)
+			  if (hspi2.RxXferCount == 0 && hspi2.TxXferCount == 0)
+			  {
+				  // DMA는 완료되었지만 콜백이 호출되지 않음
+				  // 강제로 콜백 호출하여 데이터 업데이트
+				  hspi2.State = HAL_SPI_STATE_READY;
+				  HAL_SPI_TxRxCpltCallback(&hspi2);
+				  last_spi_update = 0;
+			  }
+		  }
+	  }
   }
   else if(htim->Instance ==TIM7) // 10ms TASK
   {
 	{
-
 		EFCheck();
 		if(cnt50ms >= 4) // Basic EOCR Function
 		{
@@ -2783,7 +3452,15 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 					History_Event(i+1);        								//History update
 					if(OSRegister[OS_EF_FAULT].value == ERR)
 					{
-						OSRegister[OS_RLY_Z].value = ERR;
+						//OSRegister[OS_RLY_Z].value = ERR;
+						if(*OSRegister[OS_FAIL_SAFE].addr == 1)
+						{
+							OSRegister[OS_RLY_Z].value = noERR;
+						}
+						else
+						{
+							OSRegister[OS_RLY_Z].value = ERR;
+						}
 					}
 					else
 					{
@@ -2793,9 +3470,11 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 						}
 						else
 						{
-							OSRegister[OS_RLY_PRTOECT].value =ERR;
+							OSRegister[OS_RLY_PRTOECT].value = ERR;
 						}
 					}
+					//ANA_ADS_INIT();
+					//ANA_ADS_Restart();
 					break;
 				}
 
@@ -2830,6 +3509,17 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
   {
 	  static uint8_t cnt1s = 0;
 	  static eocrStatus preMotorStatus = Stopped;
+//	  static uint8_t cnt1m = 0;
+//
+//	if(cnt1m > 59)
+//	{
+//		cnt1m = 0;
+//		//ANA_ADS_INIT();
+//	}
+//	else
+//	{
+//		cnt1m++;;
+//	}
 
 
 	if(AthorityCheck() == Remote) 						// Athority Check
@@ -2888,6 +3578,9 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 	}
 	else if(cnt1s == 9)
 	{
+
+
+
 		if(tediting == 0 && dediting == 0) //RTC Update
 		{
 
@@ -2907,15 +3600,33 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 		ELE_RUN_Check(); // Motor Run dat Check
 		HDC_UpdateEvery1s(); //HDC Update
 
+		wt[PF_KWh].setValue = wt[PF].setValue;
+		if(OSRegister[OS_Kwh_Update].value > 0)
+		{
+			Psum = OSRegister[OS_Kwh_Update].value;
+			OSRegister[OS_Kwh_Update].value = 0;
+			*OSRegister[OS_Active_KWH].addr = Psum;
+			KWH_Write();
+		}
+		if(OSRegister[OS_rKwh_Update].value > 0)
+		{
+			Rpsum = OSRegister[OS_rKwh_Update].value;
+			OSRegister[OS_rKwh_Update].value = 0;
+			*OSRegister[OS_Reactive_KWH].addr = Rpsum;
+			KWH_Write();
+		}
+
 		if(OSRegister[OS_MOTOR_STATUS].value != Stopped)  // Accumulated Power Check
 		{
 			float reactBuf = 0;
 
-			reactBuf = (float)sqrt(((double)wt[P_Appearance].setValue  * wt[P_Appearance].setValue) - ((double)wt[P_Active].setValue * wt[P_Active].setValue));
-			*OSRegister[OS_Remap_11].addr = (int16_t)reactBuf;
+			if(wt[P_Appearance].setValue > wt[P_Active].setValue)
+			{
+				reactBuf = (float)sqrt(((double)wt[P_Appearance].setValue  * wt[P_Appearance].setValue) - ((double)wt[P_Active].setValue * wt[P_Active].setValue));
+				*OSRegister[OS_Remap_11].addr = (int16_t)reactBuf;
+			}
 
-
-			if(*OSRegister[OS_CT_Denom].addr >= CT_VALUE)
+			if(*OSRegister[OS_CT_Denom].addr >= *OSRegister[OS_CTRatio_Value].addr)
 			{
 				Psum +=  (float)wt[P_Active].setValue / 3600; //KWH
 				Rpsum += (float)reactBuf / 3600;
@@ -2926,14 +3637,16 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 				Rpsum += (float)reactBuf / 360000;
 			}
 
-			if(*OSRegister[OS_Active_KWH].addr >= 1000)
+			//if(*OSRegister[OS_Active_KWH].addr >= 1000)
+			if(Psum >= 1000)
 			{
 				//wt[P_Hours].setValue ++;
 				*OSRegister[OS_Remap_12].addr += 1;
 				Psum -= 1000;
 				Register_Write();
 			}
-			if(*OSRegister[OS_Reactive_KWH].addr >= 1000)
+			//if(*OSRegister[OS_Reactive_KWH].addr >= 1000)
+			if(Rpsum >= 1000)
 			{
 				*OSRegister[OS_Remap_13].addr += 1;
 				Rpsum -= 1000;
@@ -2943,17 +3656,26 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 			*OSRegister[OS_Active_KWH].addr = Psum;
 			*OSRegister[OS_Reactive_KWH].addr = Rpsum;
 
-			HAL_RTCEx_BKUPWrite(&hrtc, aBKPDataReg[reactPowerKWH], (float)Rpsum);
-			HAL_RTCEx_BKUPWrite(&hrtc, aBKPDataReg[actPowerKWH], (float)Psum);
+//			HAL_RTCEx_BKUPWrite(&hrtc, aBKPDataReg[reactPowerMWH], *OSRegister[OS_Remap_13].addr);
+//			HAL_RTCEx_BKUPWrite(&hrtc, aBKPDataReg[actPowerMWH], *OSRegister[OS_Remap_12].addr);
+//			HAL_RTCEx_BKUPWrite(&hrtc, aBKPDataReg[reactPowerKWH], (float)Rpsum);
+//			HAL_RTCEx_BKUPWrite(&hrtc, aBKPDataReg[actPowerKWH], (float)Psum);
+		}
+		if(OSRegister[OS_MOTOR_STATUS].value == Stopped)
+		{
+			*OSRegister[OS_Remap_11].addr = 0;
 		}
 
-		if(wt[P_Hours].setValue >= 10000)
+
+
+		if(*OSRegister[OS_Remap_12].addr >= 300)
 		{
 			wt[P_Hours].ctrlReg = wt[P_Hours].ctrlReg | UI_X100_MSK;
 			wt[P_Hours].setValue = (*OSRegister[OS_Remap_12].addr);
 		}
 		else
 		{
+
 			wt[P_Hours].ctrlReg = wt[P_Hours].ctrlReg & ~UI_X100_MSK;
 			wt[P_Hours].setValue = (*OSRegister[OS_Remap_12].addr * 100) + (*OSRegister[OS_Active_KWH].addr /10);
 		}
@@ -2978,13 +3700,32 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
   {
 	  static uint8_t QSPIerrFlag = 0;
 
-	  if(QSPI_Buf.Qspi_Command == qspi_write)	// Struct Check
+	  if(QSPI_Buf.Qspi_Command == qspi_write || QSPI_Buf.Qspi_Command == qspi_KWH)	// Struct Check
 	  {
 		  switch(write_step)
 		  {
 		  case 0:								// QSPI Erase
-			  ELE_QSPI_Erase(QSPI_Buf.QSPI_addr);
-			  write_step = 1;
+			  if(QSPI_Buf.Qspi_Command == qspi_write)
+			  {
+				  ELE_QSPI_Erase(QSPI_Buf.QSPI_addr);
+				  write_step = 1;
+			  }
+			  else
+			  {
+				  if(cur_kwh_addr >= 100)
+				  {
+					  ELE_QSPI_Erase(4096*(qspi_KWH_ADDR + cur_kwh_addr - 100));
+				  }
+				  else
+				  {
+					  ELE_QSPI_Erase(4096*(qspi_KWH_ADDR + (POWER_NBR-100) + cur_kwh_addr));
+				  }
+//				  else
+//				  {
+//					  StatusMatch ++;
+//				  }
+				  write_step = 1;
+			  }
 			  break;
 		  case 1:								// QSPI INIT + QSPI Write
 			  if(StatusMatch != 0)
@@ -3023,45 +3764,60 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 		  case 3:								//ENd QSPI + BACKUP QSPI Write
 			  if(StatusMatch != 0 && TxCplt != 0)
 			  {
-				  QSPI_Buf.Qspi_Command = qspi_idle;
 				  aTxAddr = (uint8_t*)aTxBuffer;
 				  StatusMatch = 0;
 				  TxCplt = 0;
 				  write_step = 0;
 
-
-				  ELE_QSPI_Read(4096 * bkflag, (uint8_t*)aRxBuffer, 4096);
-
-				  for(uint16_t i = 0 ; i < 2048 ; i ++)
+				  if(QSPI_Buf.Qspi_Command == qspi_write)
 				  {
-					  if(aTempBuffer[i] != aRxBuffer[i])
+					  QSPI_Buf.Qspi_Command = qspi_idle;
+					  ELE_QSPI_Read(4096 * bkflag, (uint8_t*)aRxBuffer, 4096);
+
+					  for(uint16_t i = 0 ; i < 2048 ; i ++)
 					  {
-						  Register_Write();
-						  QSPIerrFlag = 1;
-						  break;
+						  if(aTempBuffer[i] != aRxBuffer[i])
+						  {
+							  Register_Write();
+							  QSPIerrFlag = 1;
+							  break;
+						  }
+						  else
+						  {
+							  QSPIerrFlag = 0;
+						  }
 					  }
-					  else
+					  if(QSPIerrFlag == 0)
 					  {
-						  QSPIerrFlag = 0;
+
+						  HAL_TIM_Base_Stop_IT(&htim3);
+						  if(resetFlag == 1)
+						  {
+							  SoftReset();
+						  }
+						  if(bkflag == 0)
+						  {
+							  bkflag = BACKUP_ADDR;
+							  Register_Write();
+						  }
+						  else
+						  {
+							  bkflag = 0;
+						  }
 					  }
 				  }
-				  if(QSPIerrFlag == 0)
+				  else
 				  {
-
-					  HAL_TIM_Base_Stop_IT(&htim3);
-					  if(resetFlag == 1)
+					  if(cur_kwh_addr >= POWER_NBR - 1)
 					  {
-						  SoftReset();
-					  }
-					  if(bkflag == 0)
-					  {
-						  bkflag = BACKUP_ADDR;
-						  Register_Write();
+						  cur_kwh_addr = 0;
 					  }
 					  else
 					  {
-						  bkflag = 0;
+						  cur_kwh_addr  ++;
 					  }
+					  QSPI_Buf.Qspi_Command = qspi_idle;
+
 				  }
 
 			  }
@@ -3120,7 +3876,6 @@ void Error_Handler(void)
   * @retval None
   */
 void assert_failed(uint8_t *file, uint32_t line)
-{
   /* USER CODE BEGIN 6 */
   /* User can add his own implementation to report the file name and line number,
      tex: printf("Wrong parameters value: file %s on line %d\r\n", file, line) */

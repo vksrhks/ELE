@@ -24,6 +24,7 @@
 #include <ELE_Analog.h>
 #include <stdio.h>
 
+
 TIM_HandleTypeDef *htimADS = &htim8;//connect handler to pointer
 SPI_HandleTypeDef *hspix = &hspi2; //connect handler to pointer
 
@@ -33,32 +34,54 @@ ADC_HandleTypeDef *hadcRef = &hadc1;//connect handler to pointer
 
 DAC_HandleTypeDef *hdacx = &hdac;//connect handler to pointer
 I2C_HandleTypeDef *hi2cx = &hi2c1; // connect spi handler to hspi
-
+ADS_HarmonicsTypeDef adsH[3];
+ADS_FundamentalFreqTypeDef adsF;
 ADS_ChTypeDef adsCh[8];
 
 ADS_PowerTypeDef adsP;
-ADS_HarmonicsTypeDef adsH[3];
-ADS_FundamentalFreqTypeDef adsF;
 
 ANA_ADC_TypeDef adcCh[8];
 
+// [수정 12.1] 공장 초기 SPI TX 버퍼 패턴을 상수로 보관 (Idle 기준 원본)
+static const uint8_t ads_idle_tx_buf[48] = {
+	0, 0, 0, 0,
+	0x0C, 0x00, 0, 0, 0x00, 0x00, 0, 0, 0x00, 0x00, 0, 0, 0x80, 0x00, 0, 0, 0x00, 0x00, 0, 0, //Register 04h to 07h
+	0x0C, 0x00, 0, 0, 0x00, 0x00, 0, 0, 0x00, 0x00, 0, 0, 0x80, 0x00, 0, 0, 0x00, 0x00, 0, 0,
+	0x0C, 0x00, 0, 0}; //Register 08h to 0Ch
+
 uint8_t smpIndex;   // sampling index 0 to 255 //init ADS_DET_CNT - 1
 uint8_t rmsIndex;  // accumulated RMS index 0 to MOVING_AVG_NBR // init ADS_MOVING_AVG_NBR - 1
+static uint8_t indexFor30Smp = 0;
+static uint8_t every30SmpIndex = 0;
+static uint8_t everyPeriodIndex = 0;
+static uint16_t periodIndex = 0;
+static uint8_t hsRmsIndex = 0; // ADS_HS_MOVING_AVG_NBR - 1
 
 int16_t phaseDir[2];
 
 //uint8_t spiTxBuffer[40] = {0, };
-uint8_t spiTxBuffer[48] = {1,1,0,0,
-		0x0C,0x00,0,0,0x00,0x00,0,0,0x00,0x00,0,0,0x80,0x00,0,0,0x00,0x00,0,0, //Register 04h to 07h
-		0x0C,0x00,0,0,0x00,0x00,0,0,0x00,0x00,0,0,0x80,0x00,0,0,0x00,0x00,0,0,
-		0x0C,0x00,0,0}; //Register 08h to 0Ch
+uint8_t spiTxBuffer[48] = {
+	1, 1, 0, 0,
+	0x0C, 0x00, 0, 0, 0x00, 0x00, 0, 0, 0x00, 0x00, 0, 0, 0x80, 0x00, 0, 0, 0x00, 0x00, 0, 0, //Register 04h to 07h
+	0x0C, 0x00, 0, 0, 0x00, 0x00, 0, 0, 0x00, 0x00, 0, 0, 0x80, 0x00, 0, 0, 0x00, 0x00, 0, 0,
+	0x0C, 0x00, 0, 0}; //Register 08h to 0Ch
 uint8_t spiRxBuffer[48];
 
 uint16_t adcRxBuffer[2][3] = {0,};
 
 uint8_t calculateCase = 0x00;
 uint8_t flgHSampling;
+uint16_t testTemp[64] = {0,};
+//                                      22.43662077	175.3947806	-107.0590803
+//#define PT100_A			       	 	15.2293562F 142.768399F -107.992589F
 
+uint8_t harmonicAdd = 0;
+extern float PT100_A;
+extern float PT100_B;
+extern float PT100_C;
+
+
+extern Main_Register OSRegister[20000];
 void ANA_INIT()
 {
 	//Parameters Preset
@@ -76,10 +99,10 @@ void ANA_INIT()
 	for(uint8_t v = L31; v <= L12; v++)
 	{
 		adsCh[v].Unit = 1; // V x100;		
-		adsCh[v].CutOffMin = (int16_t)(20.0F * adsCh[v].Unit); // V * Unit
-		adsCh[v].CutOffMax = (int16_t)(999.9F * adsCh[v].Unit); // V * Unit
+		adsCh[v].CutOffMin = (int16_t)(40.0F * adsCh[v].Unit); // V * Unit
+		adsCh[v].CutOffMax = (int16_t)(30000.0F * adsCh[v].Unit); // V * Unit
 
-		adsCh[v].GainThr = (int16_t)(999.9F * adsCh[v].Unit); // V * Unit
+		adsCh[v].GainThr = (int16_t)(30000.0F * adsCh[v].Unit); // V * Unit
 		adsCh[v].GainIndex = ADS_GAIN_1;
 		adsCh[v].Gain = ADS_GAIN_1;
 	}
@@ -92,7 +115,7 @@ void ANA_INIT()
 
 		adsCh[z].GainThr = (int16_t)(0.1F * adsCh[z].Unit); //A * Unit
 		adsCh[z].GainIndex = ADS_GAIN_16;
-		adsCh[z].Gain = ADS_GAIN_1;
+		adsCh[z].Gain = adsCh[z].GainIndex; // [수정 10.1] 초기 소프트웨어 이득을 하드웨어(GAIN_16)와 일치시킴
 	}
 
 	for(uint8_t ch = 0; ch < 8; ch++)
@@ -115,23 +138,62 @@ void ANA_INIT()
 //	return HAL_OK;
 }
 
+// [수정 5.5] 측정 데이터만 부분 소거 (상수/설정값 보존)
+void ANA_DataReset(void)
+{
+	for(int i=0; i<8; i++) {
+		adsCh[i].Raw = 0;
+		adsCh[i].SqSum = 0;
+		for(int j=0; j<6; j++) adsCh[i].RMS[j] = 0;
+		adsCh[i].HalfRMS[0] = 0;
+		adsCh[i].HalfRMS[1] = 0;
+		adsCh[i].Max = 0;
+		adsCh[i].Min = 0;
+	}
+	smpIndex = 0;
+	rmsIndex = 0;
+}
+
+uint8_t ads_reset_busy = 0; // ADS 초기화 중 로직 방해 금지용 플래그
+
 void ANA_ADS_INIT(void)
 {
+	HAL_TIM_Base_Stop_IT(htimADS); // TIM8 인터럽트 중지 (데이터 유입 차단)
+	HAL_SPI_DMAStop(hspix);        // SPI DMA 중지
+
+	// [수정 5.5] SPI 하드웨어 레지스터 강제 리셋 및 상태 정화
+	__HAL_SPI_DISABLE(hspix);
+	CLEAR_BIT(hspix->Instance->CR1, SPI_CR1_SPE);
+	HAL_Delay(10);
+	SET_BIT(hspix->Instance->CR1, SPI_CR1_SPE);
+	__HAL_SPI_ENABLE(hspix);
+
+	__HAL_SPI_CLEAR_OVRFLAG(hspix);
+	hspix->State = HAL_SPI_STATE_READY;
+	hspix->ErrorCode = HAL_SPI_ERROR_NONE;
+
+	// 초기화 전 데이터 완전 소거
+	ANA_DataReset(); 
+
+	ads_reset_busy = 1; // 초기화 시작
+
 	ADS_MCLK_Update();
 
 	HAL_TIM_PWM_Start(htimADS, TIM_CHANNEL_4);
 	HAL_TIM_Base_Start(htimADS);
 
+	HAL_Delay(100); // 클럭 안정화 시간 대폭 확대
+
 	HAL_GPIO_WritePin(ADS_NRST_GPIO_Port, ADS_NRST_Pin, GPIO_PIN_SET);
-	HAL_Delay(1);
+	HAL_Delay(20);
 	HAL_GPIO_WritePin(ADS_NRST_GPIO_Port, ADS_NRST_Pin, GPIO_PIN_RESET);
-	HAL_Delay(10);
+	HAL_Delay(50); // 리셋 펄스 유지 시간 확대
 	HAL_GPIO_WritePin(ADS_NRST_GPIO_Port, ADS_NRST_Pin, GPIO_PIN_SET);
-	HAL_Delay(10);
+	HAL_Delay(100); // 칩 내부 초기화 대기 시간 확대
 
 	HAL_TIM_Base_Stop(htimADS);
 
-	//	ADS_SendCommand(ADS_OPCODE_NULL, 3);
+	//	ADS_SendCommand(ADS_OPCODE_RESET, 4);
 
 //	HAL_Delay(200);
 //	   uint16_t testTemp[64] = {0,};
@@ -198,9 +260,42 @@ void ANA_ADS_INIT(void)
 
 //	ADS_HA_Ch_Update();
 
-    HAL_TIM_Base_Start_IT(htimADS);
+	HAL_TIM_Base_Start_IT(htimADS);
+
+	ads_reset_busy = 0; // 초기화 완료
+}
+void ANA_ADS_Restart()
+{
+
+	ANA_ADC_Stop();
+	ANA_ADS_Stop();
+//	HAL_SPI_DMAStop(hspix);
+//	HAL_SPI_DeInit(hspix);
+//	HAL_SPI_Init(hspix);
+
+
+	smpIndex  = 0;
+
+	rmsIndex  = 0;
+	hsRmsIndex = 0;
+	indexFor30Smp = 0;
+	every30SmpIndex = 0;
+	everyPeriodIndex = 0;
+	periodIndex = 0;
+	//__HAL_SPI_ENABLE(hspix);
+
+	ADS_SendCommand(ADS_OPCODE_RESET,testTemp, 4);
+//	ANA_ADS_INIT();
+//	ANA_ADC_INIT();
+
+//	ANA_INIT();
 }
 
+void ANA_ADS_Restart2()
+{
+	ANA_ADS_INIT();
+	ANA_ADC_INIT();
+}
 void ANA_ADS_Stop()
 {
 	HAL_TIM_Base_Stop_IT(htimADS);
@@ -293,10 +388,7 @@ HAL_StatusTypeDef ADS_SendCommand(uint16_t opcode, uint16_t *response, uint8_t b
 HAL_StatusTypeDef ANA_ADS_Update() // Put this function into SPI Callback;
 {
 	HAL_StatusTypeDef spiStatus = HAL_OK;
-
-	static uint8_t indexFor30Smp = 0;
-	static uint8_t every30SmpIndex = 0;
-	static uint8_t everyPeriodIndex = 0;
+	int32_t testTemp[8];
 
  	__HAL_SPI_DISABLE(hspix);
 
@@ -306,8 +398,18 @@ HAL_StatusTypeDef ANA_ADS_Update() // Put this function into SPI Callback;
 		uint8_t i = ch * 4;
 		adsCh[ch].Raw = (int32_t)spiRxBuffer[i + 4] << 24 | (int32_t)spiRxBuffer[i + 5] << 16
 						| (int32_t)spiRxBuffer[i + 6] << 8 | (int32_t)spiRxBuffer[i + 7];
+
+		testTemp[ch] = (int32_t)spiRxBuffer[i + 4] << 24 | (int32_t)spiRxBuffer[i + 5] << 16
+				| (int32_t)spiRxBuffer[i + 6] << 8 | (int32_t)spiRxBuffer[i + 7];
 	}
 
+
+	if(*OSRegister[OS_LowData_READ].addr != 0)
+	{
+		*OSRegister[RMS_LOW_ADDR + (periodIndex * 2)].addr = (uint16_t)(adsCh[*OSRegister[OS_LowData_SELECT].addr].Raw);
+
+		*OSRegister[RMS_LOW_ADDR + (periodIndex * 2) + 1].addr = (uint16_t)(adsCh[*OSRegister[OS_LowData_SELECT].addr].Raw >> 16);
+	}
 	//Accumulate Raw data a period a second for the harmonic analysis
 	if(everyPeriodIndex % 10 == 0)
 	{
@@ -389,40 +491,78 @@ HAL_StatusTypeDef ANA_ADS_Update() // Put this function into SPI Callback;
 //		HAL_GPIO_WritePin(GPIOE, LED_G_Pin, 0);
 		ADS_CalculateRMS_UpdateGain_FindPtoP();
 
-		if (wt[PHASES_Nbr].setValue == 0)
+//		if (wt[PHASES_Nbr].setValue == 0)
+//		{
+//			if(adsCh[T].RMS[rmsIndex] < adsCh[T].CutOffMin || adsCh[R].RMS[rmsIndex] < adsCh[R].CutOffMin || adsCh[S].RMS[rmsIndex] > adsCh[S].CutOffMin
+//			|| adsCh[L31].RMS[rmsIndex] < adsCh[L31].CutOffMin || adsCh[L23].RMS[rmsIndex] > adsCh[L23].CutOffMin || adsCh[L12].RMS[rmsIndex] > adsCh[L12].CutOffMin)
+//			{
+//				calculateCase = 0x00; // to be '0' warning
+//			}
+//			else
+//			{
+//				calculateCase = I_DETECT_MASK | V_DETECT_MASK;
+//			}
+//			adsCh[S].RMS[rmsIndex] = 0;
+//			adsCh[L12].RMS[rmsIndex] = 0;
+//			adsCh[L23].RMS[rmsIndex] = 0;
+//		}
+//		else
+//		{
+//			if(adsCh[T].RMS[rmsIndex] < adsCh[T].CutOffMin || adsCh[S].RMS[rmsIndex] < adsCh[S].CutOffMin || adsCh[R].RMS[rmsIndex] < adsCh[R].CutOffMin)
+//			{
+//				calculateCase &= ~I_DETECT_MASK;
+//			}
+//			else
+//			{
+//				calculateCase |= I_DETECT_MASK;
+//			}
+//			if(adsCh[L31].RMS[rmsIndex] < adsCh[L31].CutOffMin || adsCh[L23].RMS[rmsIndex] < adsCh[L23].CutOffMin || adsCh[L12].RMS[rmsIndex] < adsCh[L12].CutOffMin)
+//			{
+//				calculateCase &= ~V_DETECT_MASK;
+//			}
+//			else
+//			{
+//				calculateCase |= V_DETECT_MASK;
+//			}
+//		}
+
+
+		if(adsCh[T].RMS[rmsIndex] < adsCh[T].CutOffMin || adsCh[R].RMS[rmsIndex] < adsCh[R].CutOffMin
+		|| adsCh[L31].RMS[rmsIndex] < adsCh[L31].CutOffMin)
 		{
-			if(adsCh[T].RMS[rmsIndex] < adsCh[T].CutOffMin || adsCh[R].RMS[rmsIndex] < adsCh[R].CutOffMin
-			|| adsCh[L31].RMS[rmsIndex] < adsCh[L31].CutOffMin)
-			{
-				calculateCase = 0x00; // to be '0' warning
-			}
-			else
+			calculateCase = 0x00; // to be '0' warning
+
+			if((adsCh[T].RMS[rmsIndex] > adsCh[T].CutOffMin && adsCh[L12].RMS[rmsIndex] > adsCh[L12].CutOffMin) ||
+			   (adsCh[S].RMS[rmsIndex] > adsCh[S].CutOffMin && adsCh[L23].RMS[rmsIndex] > adsCh[L23].CutOffMin) ||
+			   (adsCh[R].RMS[rmsIndex] > adsCh[R].CutOffMin && adsCh[L31].RMS[rmsIndex] > adsCh[L31].CutOffMin))
 			{
 				calculateCase = I_DETECT_MASK | V_DETECT_MASK;
 			}
+
+			if((adsCh[T].RMS[rmsIndex] >= adsCh[T].CutOffMin || adsCh[R].RMS[rmsIndex] >= adsCh[R].CutOffMin))
+			{
+				harmonicAdd = 1;
+			}
+			else
+			{
+				harmonicAdd = 0;
+			}
+
+		}
+		else
+		{
+			calculateCase = I_DETECT_MASK | V_DETECT_MASK;
+		}
+
+
+		if (wt[PHASES_Nbr].setValue == 0)
+		{
 			adsCh[S].RMS[rmsIndex] = 0;
 			adsCh[L12].RMS[rmsIndex] = 0;
 			adsCh[L23].RMS[rmsIndex] = 0;
 		}
-		else
-		{
-			if(adsCh[T].RMS[rmsIndex] < adsCh[T].CutOffMin || adsCh[S].RMS[rmsIndex] < adsCh[S].CutOffMin || adsCh[R].RMS[rmsIndex] < adsCh[R].CutOffMin)
-			{
-				calculateCase &= ~I_DETECT_MASK;
-			}
-			else
-			{
-				calculateCase |= I_DETECT_MASK;
-			}
-			if(adsCh[L31].RMS[rmsIndex] < adsCh[L31].CutOffMin || adsCh[L23].RMS[rmsIndex] < adsCh[L23].CutOffMin || adsCh[L12].RMS[rmsIndex] < adsCh[L12].CutOffMin)
-			{
-				calculateCase &= ~V_DETECT_MASK;
-			}
-			else
-			{
-				calculateCase |= V_DETECT_MASK;
-			}
-		}
+
+
 
 		ADS_Calculate_Power();
 		ADS_PhaseDir_Update();
@@ -455,6 +595,20 @@ HAL_StatusTypeDef ANA_ADS_Update() // Put this function into SPI Callback;
 	else
 	{
 		smpIndex = 0;
+
+	}
+
+	if(*OSRegister[OS_LowData_READ].addr > 0)
+	{
+		if(periodIndex < (7680 - 1))
+		{
+			periodIndex++;
+		}
+		else
+		{
+			*OSRegister[OS_LowData_READ].addr = 0;
+			periodIndex = 0;
+		}
 	}
 		
 	return spiStatus;
@@ -498,7 +652,7 @@ void ADS_PhaseDir_Update(void)
 
 void ANA_ADS_Ratio_Update(void)
 {
-	if(wt[CT_Denom].setValue  < CT_VALUE)
+	if(wt[CT_Denom].setValue  < *OSRegister[OS_CTRatio_Value].addr)
 	{
 		for(uint8_t i = T; i <= R; i++)
 		{
@@ -534,16 +688,44 @@ void ANA_ADS_Ratio_Update(void)
 
 void ADS_Constant_Update(void)
 {
+	float PT_Value = 1.0f;
+
+    if (*OSRegister[OS_PT_OnOff].addr > 0)
+    {
+        uint16_t numer = *OSRegister[OS_PT_2nd_Numer].addr;
+        uint16_t denom = *OSRegister[OS_PT_2nd_Denom].addr;
+
+        if (denom != 0)
+        {
+            // 사용자가 말한 대로 Numer / Denom 이 PT 배율
+            PT_Value = (float)denom/ (float)numer;
+        }
+        else
+        {
+            // 0 나누기 방지: 그냥 1.0 으로 둠
+            PT_Value = 1.0f;
+        }
+    }
+
+
+
 	for(uint8_t i = T; i <= R; i++)
 	{
 		adsCh[i].Const = ADS_I_Constant_A * adsCh[i].Ratio * adsCh[i].Unit / (1 << adsCh[i].Gain) * adsCh[i].Slope / CAL_SLOPE_SCALE;
 	}
 
-	for(uint8_t v = L31; v <= L12; v++)
-	{
-		adsCh[v].Const = ADS_V_Constant_A * adsCh[v].Unit / (1 << adsCh[v].Gain) * adsCh[v].Slope / CAL_SLOPE_SCALE;
-	}
-
+//	for(uint8_t v = L31; v <= L12; v++)
+//	{
+//		adsCh[v].Const = ADS_V_Constant_A * adsCh[v].Unit / (1 << adsCh[v].Gain) * adsCh[v].Slope / CAL_SLOPE_SCALE;
+//	}
+    for (uint8_t v = L31; v <= L12; v++)
+    {
+        adsCh[v].Const = ADS_V_Constant_A
+                       * PT_Value
+                       * adsCh[v].Unit
+                       / (1 << adsCh[v].Gain)
+                       * adsCh[v].Slope / CAL_SLOPE_SCALE;
+    }
 	for(uint8_t z = inZ; z <= exZ; z = z + 4)
 	{
 		if(z == inZ)
@@ -597,14 +779,13 @@ void ADS_CalculateRMS_UpdateGain_FindPtoP(void)
 		adsCh[ch].Min = 0;
 		
 		adsCh[ch].PtoP[0] = (int16_t)(temp * adsCh[ch].Const) + adsCh[ch].Incpt;
-		Assert_RMS(&adsCh[ch].PtoP[0],-30000, 30000);
+		Assert_REAL(&adsCh[ch].PtoP[0],-30000, 30000);
 	}
 
 }
 
 void ADS_CalculateHalfRMS_UpdateGain()
 {
-	static uint8_t hsRmsIndex = 0; // ADS_HS_MOVING_AVG_NBR - 1
 	float temp;
 	uint8_t gainFlag = 0;
 
@@ -618,22 +799,31 @@ void ADS_CalculateHalfRMS_UpdateGain()
 		Assert_RMS(&adsCh[ch].HalfRMS[hsRmsIndex], adsCh[ch].CutOffMin, adsCh[ch].CutOffMax);
 	}
 
-	//Update Current Gains
+	// [수정 10.2] 이득이 실제로 변경될 때만 명령을 생성하도록 로직 최적화
 	for(uint8_t ch = inZ; ch <= exZ; ch++)
 	{
+		uint8_t nextGain;
 		if (adsCh[ch].RMS[rmsIndex] < adsCh[ch].GainThr)
 		{
-			adsCh[ch].Gain = adsCh[ch].GainIndex;
-			gainFlag = 1;
+			nextGain = adsCh[ch].GainIndex;
 		}
 		else
 		{
-			adsCh[ch].Gain = ADS_GAIN_1;
+			nextGain = ADS_GAIN_1;
+		}
+
+		if (adsCh[ch].Gain != nextGain)
+		{
+			adsCh[ch].Gain = nextGain;
+			gainFlag = 1;
 		}
 	}
 
 	if(gainFlag == 1)
 	{
+		// [수정 12.1] 이득 변경 시에도 공장 Idle 패턴을 먼저 복사한 뒤 필요한 부분만 덮어씀
+		memcpy(spiTxBuffer, ads_idle_tx_buf, sizeof(ads_idle_tx_buf));
+
 		uint16_t data = ADS_OPCODE_WREG | ((uint16_t)ADS_GAIN1_ADDRESS << 7) | 0x02;
 		spiTxBuffer[0] = (uint8_t)(data >> 8);
 		spiTxBuffer[1] = (uint8_t)data;
@@ -645,22 +835,30 @@ void ADS_CalculateHalfRMS_UpdateGain()
 		data = (adsCh[L12].Gain << 12) | (adsCh[L23].Gain << 8) | (adsCh[L31].Gain << 4) | adsCh[exZ].Gain;
 		spiTxBuffer[8] = (uint8_t)(data >> 8);
 		spiTxBuffer[9] = (uint8_t)data;
-
-		hsRmsIndex ^= 0x01;
 	}
 	else
 	{
-//		uint16_t data = ADS_OPCODE_WREG | ((uint16_t)ADS_CH5_CFG_ADDRESS << 7) | 0x0B;
-//		spiTxBuffer[0] = (uint8_t)(data >> 8);
-//		spiTxBuffer[1] = (uint8_t)data;
-//		spiTxBuffer[4] = 0x04;
-//		spiTxBuffer[5] = 0x00;
-//		spiTxBuffer[8] = 0x00;
-//		spiTxBuffer[9] = 0x00;
+		// [수정 12.1] 이득 변경이 없을 때는 공장 Idle 패턴과 100% 동일하게 복구
+		memcpy(spiTxBuffer, ads_idle_tx_buf, sizeof(ads_idle_tx_buf));
 	}
+
+	// [수정 11.1] 이득 변경 여부와 상관없이 매 64샘플마다 인덱스를 반드시 교체해야 함 (절반 측정 방지)
+	hsRmsIndex ^= 0x01;
 }
 
 void Assert_RMS(int16_t* value, int16_t min, int16_t max)
+{
+	if(*value <= min)
+	{
+		*value  = 0;
+    }
+	else if(*value >= max)
+	{
+		*value  = max;
+    }
+}
+
+void Assert_REAL(int16_t* value, int16_t min, int16_t max)
 {
 	if(*value <= min)
 	{
@@ -686,75 +884,158 @@ void Assert_ADS(float* value, float cutOff)
 		*value = 0;
 	}
 }
-
 void ADS_Calculate_Power()
 {
 	float activeP = 0;
 	float apparentP = 0;
 	float powerFactor = 0;
+	int usedPhases = 0;
 
 	uint8_t phaseNbr = wt[PHASES_Nbr].setValue * 2 + 1;
 
-	if(calculateCase == (I_DETECT_MASK | V_DETECT_MASK))
+	if (calculateCase == (I_DETECT_MASK | V_DETECT_MASK))
 	{
-		for (uint8_t phs = 0; phs < phaseNbr; phs++) //From P31 >> P23 >> P12 due to the single phase power calculation
+		for (uint8_t phs = 0; phs < phaseNbr; phs++)
 		{
 			uint8_t p = P31 - phs;
 			uint8_t i = T + phs;
 			uint8_t v = L31 + phs;
 
 			float DConst = ADS_I_Constant_A * adsCh[i].Ratio * adsCh[i].Unit / (1 << adsCh[i].Gain) * adsP.DSlope[p] / CAL_SLOPE_SCALE;
-//			float DConst = ADS_I_Constant_A * adsCh[i].Unit * wt[CT_Denom].setValue / wt[CT_Numer].setValue / (1 << adsCh[i].Gain) * adsP.DSlope[p] / CAL_SLOPE_SCALE;
 			float temp;
 
-			activeP += (float)adsP.ActSum[p][0] * DConst * adsCh[v].Const
-					+ (float)DConst * adsCh[v].Incpt * adsP.ActSum[p][1]
-					+ (float)adsP.DIncpt[p] * adsCh[v].Const * adsP.ActSum[p][2]
-					+ (float)adsP.DIncpt[p] * adsCh[v].Incpt; // Warning!!
-//						+ (float)DConst * adsP.DSlope[p] / 10000 * adsCh[v].Incpt * adsP.DSqSum[p]
-//						+ (float)adsP.DIncpt[p] * adsCh[v].Const * adsCh[v].Slope / 10000 *  adsCh[v].SqSum
-//						+ (float)adsP.DIncpt[p] * adsCh[v].Incpt; // Warning!!
-			adsP.ActSum[p][0] = 0;
-			adsP.ActSum[p][1] = 0;
-			adsP.ActSum[p][2] = 0;
-
-			//Calculate delta Irms
+			// Delta Irms 계산
 			arm_sqrt_f32(adsP.DSqSum[p] / ADS_QUARTER_SAMPLE, &temp);
 			adsP.DSqSum[p] = 0;
 			temp = temp * DConst + adsP.DIncpt[p];
-			apparentP += temp * adsCh[v].RMS[rmsIndex];
-			adsP.DRMS[p] = (int16_t)temp; // /100; // Float // Apply Delta constant Warning!
-			Assert_RMS(&adsP.DRMS[p], adsCh[i].CutOffMin, adsCh[i].CutOffMax);
 
+			if (temp >= adsCh[i].CutOffMin) // 유의미한 전류인 경우만 계산
+			{
+				usedPhases++;
+
+				// 유효전력 계산
+				activeP += (float)adsP.ActSum[p][0] * DConst * adsCh[v].Const
+				         + (float)DConst * adsCh[v].Incpt * adsP.ActSum[p][1]
+				         + (float)adsP.DIncpt[p] * adsCh[v].Const * adsP.ActSum[p][2]
+				         + (float)adsP.DIncpt[p] * adsCh[v].Incpt;
+
+				// 피상전력 계산
+				apparentP += temp * adsCh[v].RMS[rmsIndex];
+
+				adsP.DRMS[p] = (int16_t)temp;
+				Assert_RMS(&adsP.DRMS[p], adsCh[i].CutOffMin, adsCh[i].CutOffMax);
+			}
+
+			// 누적값 초기화
+			adsP.ActSum[p][0] = 0;
+			adsP.ActSum[p][1] = 0;
+			adsP.ActSum[p][2] = 0;
 		}
-		// active
-		activeP /= ADS_QUARTER_SAMPLE; // Warning!! ADS_V_Constant_A * ADS_I_Constant_A * wt[CT_Denom].setValue / wt[CT_Numer].setValue;
-		activeP /= phaseNbr;	
-		apparentP /= phaseNbr;
-		powerFactor = activeP / apparentP + 0.001F;
+
+		// 유효전력 평균화 (샘플 기준)
+		activeP /= ADS_QUARTER_SAMPLE;
+
+		// 상수 평균화는 실제 사용된 상으로만!
+		if (usedPhases > 0) {
+			activeP /= usedPhases;
+			apparentP /= usedPhases;
+			if (apparentP > 1e-3F)
+				powerFactor = activeP / apparentP;
+			else
+				powerFactor = 0.0F;
+		} else {
+			activeP = 0;
+			apparentP = 0;
+			powerFactor = 0;
+		}
 	}
 	else
 	{
-		for (uint8_t phs = 0; phs < phaseNbr; phs++) //From P31 >> P23 >> P12 due to the single phase power calculation
+		for (uint8_t phs = 0; phs < phaseNbr; phs++)
 		{
 			uint8_t p = P31 - phs;
 			adsP.DSqSum[p] = 0;
 		}
 	}
-	adsP.Active[rmsIndex] = (int16_t)(activeP / 1000); // kW Not x100 applied by adsCh[R + cnt].Unit in DConst;
-	Assert_RMS(&adsP.Active[rmsIndex], 2, 30000); //?? 0.02 to 300kVA
 
-	adsP.Apparent[rmsIndex] = (int16_t)(apparentP / 1000); // kVA Not x100 applied by adsCh[R + cnt].Unit in DConst;;
-	Assert_RMS(&adsP.Apparent[rmsIndex], 2, 30000); //?? 0.02 to 300kVA
+	// ✅ 단위 유지
+	adsP.Active[rmsIndex] = (int16_t)(activeP / 1000);       // kW
+	Assert_RMS(&adsP.Active[rmsIndex], 2, 30000);
 
-	adsP.Pf[rmsIndex] = (int16_t)(powerFactor * 100 * 100); // Not x100
+	adsP.Apparent[rmsIndex] = (int16_t)(apparentP / 1000);   // kVA
+	Assert_RMS(&adsP.Apparent[rmsIndex], 2, 30000);
+
+	adsP.Pf[rmsIndex] = (int16_t)(powerFactor * 10000);      // 고정 소수점: 0.85 → 8500
 	Assert_RMS(&adsP.Pf[rmsIndex], -10000, 10000);
-
-	// for(uint8_t v = L31; v <= L12; v++)
-	// {
-	// 	adsCh[v].SqSum = 0;  Move to RMS Calculation
-	// }
 }
+//void ADS_Calculate_Power()
+//{
+//	float activeP = 0;
+//	float apparentP = 0;
+//	float powerFactor = 0;
+//
+//	uint8_t phaseNbr = wt[PHASES_Nbr].setValue * 2 + 1;
+//
+//	if(calculateCase == (I_DETECT_MASK | V_DETECT_MASK))
+//	{
+//		for (uint8_t phs = 0; phs < phaseNbr; phs++) //From P31 >> P23 >> P12 due to the single phase power calculation
+//		{
+//			uint8_t p = P31 - phs;
+//			uint8_t i = T + phs;
+//			uint8_t v = L31 + phs;
+//
+//			float DConst = ADS_I_Constant_A * adsCh[i].Ratio * adsCh[i].Unit / (1 << adsCh[i].Gain) * adsP.DSlope[p] / CAL_SLOPE_SCALE;
+////			float DConst = ADS_I_Constant_A * adsCh[i].Unit * wt[CT_Denom].setValue / wt[CT_Numer].setValue / (1 << adsCh[i].Gain) * adsP.DSlope[p] / CAL_SLOPE_SCALE;
+//			float temp;
+//
+//			activeP += (float)adsP.ActSum[p][0] * DConst * adsCh[v].Const
+//					+ (float)DConst * adsCh[v].Incpt * adsP.ActSum[p][1]
+//					+ (float)adsP.DIncpt[p] * adsCh[v].Const * adsP.ActSum[p][2]
+//					+ (float)adsP.DIncpt[p] * adsCh[v].Incpt; // Warning!!
+////						+ (float)DConst * adsP.DSlope[p] / 10000 * adsCh[v].Incpt * adsP.DSqSum[p]
+////						+ (float)adsP.DIncpt[p] * adsCh[v].Const * adsCh[v].Slope / 10000 *  adsCh[v].SqSum
+////						+ (float)adsP.DIncpt[p] * adsCh[v].Incpt; // Warning!!
+//			adsP.ActSum[p][0] = 0;
+//			adsP.ActSum[p][1] = 0;
+//			adsP.ActSum[p][2] = 0;
+//
+//			//Calculate delta Irms
+//			arm_sqrt_f32(adsP.DSqSum[p] / ADS_QUARTER_SAMPLE, &temp);
+//			adsP.DSqSum[p] = 0;
+//			temp = temp * DConst + adsP.DIncpt[p];
+//			apparentP += temp * adsCh[v].RMS[rmsIndex];
+//			adsP.DRMS[p] = (int16_t)temp; // /100; // Float // Apply Delta constant Warning!
+//			Assert_RMS(&adsP.DRMS[p], adsCh[i].CutOffMin, adsCh[i].CutOffMax);
+//
+//		}
+//		// active
+//		activeP /= ADS_QUARTER_SAMPLE; // Warning!! ADS_V_Constant_A * ADS_I_Constant_A * wt[CT_Denom].setValue / wt[CT_Numer].setValue;
+//		activeP /= phaseNbr;
+//		apparentP /= phaseNbr;
+//		powerFactor = activeP / apparentP + 0.001F;
+//	}
+//	else
+//	{
+//		for (uint8_t phs = 0; phs < phaseNbr; phs++) //From P31 >> P23 >> P12 due to the single phase power calculation
+//		{
+//			uint8_t p = P31 - phs;
+//			adsP.DSqSum[p] = 0;
+//		}
+//	}
+//	adsP.Active[rmsIndex] = (int16_t)(activeP / 1000); // kW Not x100 applied by adsCh[R + cnt].Unit in DConst;
+//	Assert_RMS(&adsP.Active[rmsIndex], 2, 30000); //?? 0.02 to 300kVA
+//
+//	adsP.Apparent[rmsIndex] = (int16_t)(apparentP / 1000); // kVA Not x100 applied by adsCh[R + cnt].Unit in DConst;;
+//	Assert_RMS(&adsP.Apparent[rmsIndex], 2, 30000); //?? 0.02 to 300kVA
+//
+//	adsP.Pf[rmsIndex] = (int16_t)(powerFactor * 100 * 100); // Not x100
+//	Assert_RMS(&adsP.Pf[rmsIndex], -10000, 10000);
+//
+//	// for(uint8_t v = L31; v <= L12; v++)
+//	// {
+//	// 	adsCh[v].SqSum = 0;  Move to RMS Calculation
+//	// }
+//}
 
 
 void ADS_MCLK_Update(void)
@@ -822,9 +1103,27 @@ void ADS_HA_Update(void)
 		}
 		else
 		{
-			for (uint8_t i = 0; i < 64; i++)
+			if(harmonicAdd > 0)
 			{
-				adsH[ivz].Res[i] = 0;
+				if(ivz == 1)
+				{
+					for (uint8_t i = 0; i < 64; i++)
+					{
+						adsH[ivz].Res[i] = 0;
+					}
+				}
+				else
+				{
+					ADS_Harmonic_Analysis(&adsH[ivz]);
+				}
+
+			}
+			else
+			{
+				for (uint8_t i = 0; i < 64; i++)
+				{
+					adsH[ivz].Res[i] = 0;
+				}
 			}
 		}			
 	}
@@ -838,7 +1137,14 @@ void ADS_FF_Update(void)
 	}
 	else
 	{
-		adsF.Frequency = 0;
+		if(harmonicAdd > 0)
+		{
+			ADS_Find_FundamentalFreq(&adsF);
+		}
+		else
+		{
+			adsF.Frequency = 0;
+		}
 	}
 }
 
@@ -871,7 +1177,8 @@ HAL_StatusTypeDef ADS_Harmonic_Analysis(ADS_HarmonicsTypeDef* H)
 	}
 	for (uint8_t i = 0; i < 64; i++)
 	{
-		H->Res[i] = (uint16_t) (magnitude[i] / magnitudeSum * 100); //x100 in wt
+		//H->Res[i] = (uint16_t) (magnitude[i] / magnitudeSum * 100); //x100 in wt
+		H->Res[i] = (uint16_t) (magnitude[i] / magnitudeSum * 10000); //210701 x100 Delete 소수점 2자리까지 표현하기 위해
 	}
 
 	return HAL_OK;
@@ -1078,7 +1385,14 @@ void PT100_UpdateEvery20ms()
 	float pt100Raw;
 	float pt100Temp;
 
-	pt100Buffer[pt100BufferIndex] = (float)adcRxBuffer[DATA][PT100_TEMP] / adcRxBuffer[REF][PT100_TEMP];
+	if(adcRxBuffer[REF][PT100_TEMP] == 0)
+	{
+		pt100Buffer[pt100BufferIndex] = 0;
+	}
+	else
+	{
+		pt100Buffer[pt100BufferIndex] = (float)adcRxBuffer[DATA][PT100_TEMP] / adcRxBuffer[REF][PT100_TEMP];
+	}
 	pt100Sum += pt100Buffer[pt100BufferIndex];
 
 	if(pt100BufferIndex < 50 - 1)
@@ -1092,12 +1406,18 @@ void PT100_UpdateEvery20ms()
 		pt100BufferIndex = 0;
 	}
 
-	if(adcRxBuffer[DATA][PT100_TEMP] < 4050)
+	if(adcRxBuffer[DATA][PT100_TEMP] < 2950)
 	{
 		pt100Raw = 1.21F * pt100Sum / 50;
 		pt100Temp = PT100_A * pt100Raw * pt100Raw + PT100_B * pt100Raw + PT100_C;
 
+
 		adcCh[PT100_TEMP].Value = (int16_t)(pt100Temp * 100 * adcCh[PT100_TEMP].Slope / CAL_SLOPE_SCALE ) + adcCh[PT100_TEMP].Incpt; //Not x100;
+
+		if(adcCh[PT100_TEMP].Value > 30000)
+		{
+			adcCh[PT100_TEMP].Value = 30000;
+		}
 	}
 	else
 	{
@@ -1123,8 +1443,8 @@ void CL_UpdateEvery20ms()
 	{
 		for (uint8_t i = 0; i < 2; i++)
 		{
-			adcCh[i].Value = (uint16_t)(CL_IN_Constant_A * clInSum[i] / 5 * adcCh[i].Slope / CAL_SLOPE_SCALE + adcCh[i].Incpt);
-			Assert_RMS(&adcCh[i].Value, 100, 2400);
+			adcCh[i].Value = (uint16_t)((uint32_t)CL_IN_Constant_A * clInSum[i] / 5 * adcCh[i].Slope / CAL_SLOPE_SCALE + adcCh[i].Incpt);
+			Assert_RMS(&adcCh[i].Value, 100, 3000);
 			clInSum[i] = 0;
 		}
 	
@@ -1261,5 +1581,26 @@ HAL_StatusTypeDef HDC_GetData(int16_t* temperature, int16_t* humidity)
 	return i2cStt;
 }
 
+void ADS_Chip_HardwareReset(void)
+{
+    /* 1) 주변장치 안전 정지 (짧게) */
+    __disable_irq();           // 짧게만 사용: IRQ 꼬임 방지
+    ANA_ADC_Stop();            // ADC 샘플링 / TIM / DMA 정지 (프로젝트 내 함수)
+    ANA_ADS_Stop();            // ADS 관련 TIM/SPI/DMA 정지 (프로젝트 내 함수)
+    __enable_irq();
 
+    /* 2) 안정화 짧게 대기 (1ms) */
+    HAL_Delay(1);
+
+
+    HAL_GPIO_WritePin(ADS_NRST_GPIO_Port, ADS_NRST_Pin, GPIO_PIN_RESET);
+    HAL_Delay(20);    // 데이터시트의 최소 reset hold time 참고
+    HAL_GPIO_WritePin(ADS_NRST_GPIO_Port, ADS_NRST_Pin, GPIO_PIN_SET);
+    HAL_Delay(10);    // 안정화 지연
+
+    /* 4) ADS/ADC 재초기화 (DMA/TIM 포함) */
+    __disable_irq();
+    ANA_ADS_Restart2();
+    __enable_irq();
+}
 

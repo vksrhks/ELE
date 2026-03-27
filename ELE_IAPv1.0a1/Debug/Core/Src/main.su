@@ -1,0 +1,12 @@
+main.c:70:6:softReset	16	static,ignoring_inline_asm
+main.c:117:6:Network_INIT	24	static
+main.c:134:5:main	160	static
+main.c:315:6:SystemClock_Config	216	static
+main.c:386:13:MX_RTC_Init	40	static
+main.c:449:13:MX_TIM4_Init	56	static
+main.c:498:13:MX_TIM5_Init	48	static
+main.c:547:13:MX_UART8_Init	8	static
+main.c:582:13:MX_USART2_UART_Init	8	static
+main.c:617:13:MX_GPIO_Init	56	static
+main.c:722:6:HAL_TIM_PeriodElapsedCallback	16	static
+main.c:739:6:Error_Handler	4	static

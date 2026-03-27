@@ -1,3 +1,5 @@
-portevent.c:32:1:xMBPortEventInit	4	static
-portevent.c:39:1:xMBPortEventPost	16	static
-portevent.c:47:1:xMBPortEventGet	24	static
+../Drivers/BSP/modbus/port/portevent.c:88:6:xMBPortEventInit	4	static,ignoring_inline_asm
+../Drivers/BSP/modbus/port/portevent.c:100:6:xMBPortEventPost	24	static,ignoring_inline_asm
+../Drivers/BSP/modbus/port/portevent.c:126:6:xMBPortEventGet	24	static,ignoring_inline_asm
+../Drivers/BSP/modbus/port/portevent.c:149:8:uxMBPortEventQueuedCount	16	static,ignoring_inline_asm
+../Drivers/BSP/modbus/port/portevent.c:158:7:ulMBPortEventDropCount	16	static,ignoring_inline_asm

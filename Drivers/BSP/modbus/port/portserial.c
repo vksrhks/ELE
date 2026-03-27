@@ -50,10 +50,17 @@ vMBPortSerialEnable( BOOL xRxEnable, BOOL xTxEnable )
   
   if (xTxEnable) {    
 	  HAL_GPIO_WritePin(DE_485_GPIO_Port, DE_485_Pin, GPIO_PIN_SET);
+	  
+	  // [수정 17] 송신 시작 시 타임아웃 체크를 위한 시작 시간 기록
+	  extern uint32_t rtu_tx_start_tick;
+	  rtu_tx_start_tick = HAL_GetTick();
 
     __HAL_UART_ENABLE_IT(&huart2, UART_IT_TXE);
   } else {
     __HAL_UART_DISABLE_IT(&huart2, UART_IT_TXE);
+	// [수정 17] 송신 종료 시 타임아웃 변수 초기화
+	extern uint32_t rtu_tx_start_tick;
+	rtu_tx_start_tick = 0;
   }  
 }
 
@@ -73,7 +80,7 @@ xMBPortSerialPutByte( CHAR ucByte )
   /* Put a byte in the UARTs transmit buffer. This function is called
   * by the protocol stack if pxMBFrameCBTransmitterEmpty( ) has been
   * called. */
-  return (HAL_OK == HAL_UART_Transmit(&huart2, (uint8_t*)&ucByte, 1, 10));
+  return (HAL_OK == HAL_UART_Transmit(&huart2, (uint8_t*)&ucByte, 1, 1));
 }
 
 BOOL

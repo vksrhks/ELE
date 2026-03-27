@@ -71,7 +71,7 @@ static volatile eMBRcvState eRcvState;
 
 volatile UCHAR  ucRTUBuf[MB_SER_PDU_SIZE_MAX];
 uint8_t mbsendFlag = 0;
-extern Main_Register OSRegister[2048];
+extern Main_Register OSRegister[20000];
 static volatile UCHAR *pucSndBufferCur;
 static volatile USHORT usSndBufferCount;
 

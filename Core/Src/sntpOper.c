@@ -41,60 +41,65 @@
 #include "sntp.h"
 #include "time.h"
 
+extern Main_Register OSRegister[20000];
+extern WC_TypeDef wt[];
 void UpdateTime(time_t t)
 {
 
 
-	t = t + (9 * 3600);
-
-	uint32_t sntpDate , sntpYear, sntpDays;
-	uint32_t sntpTime;
-
-	int16_t leapDay[3];
-
-
-	uint8_t MonthDay[12] = {31,28,31,30,31,30,31,31,30,31,30,31};
-
-	sntpDate = t / 86400; // t/ 24 *60 * 60
-	sntpTime = t % 86400; //  t % (24 * 60 * 60)
-
-	sTime.Hours = (int16_t)(sntpTime/(3600));
-	sTime.Minutes = (int16_t)((sntpTime % 3600) / 60);
-	sTime.Seconds = (int16_t)((sntpTime % 3600) % 60);
-
-	sntpYear = sntpDate / 365 ;
-	sDate.Year = (int16_t)(sntpYear - 100);
-
-	leapDay[0] = (sntpYear  - 2)/ 4;
-	leapDay[1] = - (sntpYear / 100);
-	leapDay[2] = (sntpYear + 300) / 400;
-
-	if((((sntpYear + 1900) % 4 == 0) && ((sntpYear + 1900) % 100 != 0)) || ((sntpYear + 1900) % 400 == 0))
-	{
-		MonthDay[1] = 29;
-	}
-
-
-	sntpDays = (sntpDate % 365) - (leapDay[0] + leapDay[1] + leapDay[2]);
-
-
-	for(uint8_t i = 0 ; i < 13 ; i ++)
-	{
-		if(sntpDays < MonthDay[i])
-		{
-			sDate.Month = (int16_t)(i  + 1);
-			sDate.Date = (int16_t)(sntpDays + 1);
-			break;
-		}
-		else
-		{
-			sntpDays = sntpDays - MonthDay[i];
-		}
-	}
-
-	HAL_RTC_SetTime(&hrtc, &sTime, RTC_FORMAT_BIN);
-	HAL_RTC_SetDate(&hrtc, &sDate, RTC_FORMAT_BIN);
-
+//	if(wt[TIME_OnOff].setValue != wt[TIME_OnOff].min)
+//	{
+//
+//		t = t + (*OSRegister[OS_EOCR_TimeSync].addr * 3600);
+//
+//		uint32_t sntpDate , sntpYear, sntpDays;
+//		uint32_t sntpTime;
+//
+//		int16_t leapDay[3];
+//
+//
+//		uint8_t MonthDay[12] = {31,28,31,30,31,30,31,31,30,31,30,31};
+//
+//		sntpDate = t / 86400; // t/ 24 *60 * 60
+//		sntpTime = t % 86400; //  t % (24 * 60 * 60)
+//
+//		sTime.Hours = (int16_t)(sntpTime/(3600));
+//		sTime.Minutes = (int16_t)((sntpTime % 3600) / 60);
+//		sTime.Seconds = (int16_t)((sntpTime % 3600) % 60);
+//
+//		sntpYear = sntpDate / 365 ;
+//		sDate.Year = (int16_t)(sntpYear - 100);
+//
+//		leapDay[0] = (sntpYear  - 2)/ 4;
+//		leapDay[1] = - (sntpYear / 100);
+//		leapDay[2] = (sntpYear + 300) / 400;
+//
+//		if((((sntpYear + 1900) % 4 == 0) && ((sntpYear + 1900) % 100 != 0)) || ((sntpYear + 1900) % 400 == 0))
+//		{
+//			MonthDay[1] = 29;
+//		}
+//
+//
+//		sntpDays = (sntpDate % 365) - (leapDay[0] + leapDay[1] + leapDay[2]);
+//
+//
+//		for(uint8_t i = 0 ; i < 13 ; i ++)
+//		{
+//			if(sntpDays < MonthDay[i])
+//			{
+//				sDate.Month = (int16_t)(i  + 1);
+//				sDate.Date = (int16_t)(sntpDays);//(int16_t)(sntpDays + 1);
+//				break;
+//			}
+//			else
+//			{
+//				sntpDays = sntpDays - MonthDay[i];
+//			}
+//		}
+//
+//		HAL_RTC_SetTime(&hrtc, &sTime, RTC_FORMAT_BIN);
+//		HAL_RTC_SetDate(&hrtc, &sDate, RTC_FORMAT_BIN);
+//	}
 }
 
 /**

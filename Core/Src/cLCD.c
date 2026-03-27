@@ -8,7 +8,7 @@
 
 #if defined(SD1311)
 
-extern Main_Register OSRegister[2048];
+extern Main_Register OSRegister[20000];
 
 void cLCD_Init(void)
 {
@@ -50,21 +50,48 @@ void cLCD_Init(void)
 	// OLED characterization ON
 	cLCD_OLED_Characterization(BIT_SD_HIGH);
 
-	// RE=1, SD=1, IS=0
-	// Set Contrast
-	cLCD_Set_Contrast(0x70);
-
-	// Set display clock divide Ratio
-	cLCD_Set_Display_Clock_Divide_Ratio(0x10);
+//	// RE=1, SD=1, IS=0
+//	// Set Contrast
+//	cLCD_Set_Contrast(0x70);
+//
+//	// Set display clock divide Ratio
+//	cLCD_Set_Display_Clock_Divide_Ratio(0x10);
 
 	// Set phase Length
-	if((*OSRegister[OS_SERIALNUM5].addr & 0b0000000011111111) == 0x31)
+	if(((*OSRegister[OS_SERIALNUM0].addr & 0b1111111100000000) >> 8) == 0x48 )
 	{
-		cLCD_Set_Phase_Length(0x78);   // 2F
+		// RE=1, SD=1, IS=0
+		// Set Contrast
+		cLCD_Set_Contrast(0xB0);
+
+		// Set display clock divide Ratio
+		cLCD_Set_Display_Clock_Divide_Ratio(0x60);
+
+		cLCD_Set_Phase_Length(0x2F);   // 2F
 	}
 	else
 	{
-		cLCD_Set_Phase_Length(0x2F);   // 2F
+		if((*OSRegister[OS_SERIALNUM5].addr & 0b0000000011111111) == 0x31)
+		{
+			// RE=1, SD=1, IS=0
+			// Set Contrast
+			cLCD_Set_Contrast(0x70);
+
+			// Set display clock divide Ratio
+			cLCD_Set_Display_Clock_Divide_Ratio(0x10);
+			cLCD_Set_Phase_Length(0x78);   // 2F
+		}
+		else
+		{
+			// RE=1, SD=1, IS=0
+			// Set Contrast
+			cLCD_Set_Contrast(0xB0);
+
+			// Set display clock divide Ratio
+			cLCD_Set_Display_Clock_Divide_Ratio(0x60);
+
+			cLCD_Set_Phase_Length(0x2F);   // 2F
+		}
 	}
 
 	// Set SEG pin Hardware Config
@@ -80,24 +107,25 @@ void cLCD_Init(void)
 	// OLED characterization OFF
 	cLCD_OLED_Characterization(BIT_SD_LOW);
 
+	// scan direction
+	cLCD_Scan_Direction(BIT_BDC_ACSE, BIT_BDS_DESC);
 	// RE=1, SD=0, IS=0
 	// Extended function set
 	cLCD_Extended_Function_Set(BIT_FONT_WIDTH_5, BIT_BW_INVERT_OFF, BIT_LINE_NBR_12);
-
-	// scan direction
-	cLCD_Scan_Direction(BIT_BDC_ACSE, BIT_BDS_DESC);
 	// Extended command Set ending
 
 	// Function Set
 	cLCD_Function_Set(BIT_LINE_NBR_EVEN, BIT_DOUBLE_HEIGHT_OFF, BIT_RE_LOW, BIT_IS_LOW);
 
-	// RE=0, SD=0, IS=0
-	// clear display
-	cLCD_Clear_Display();
-	// Return home
+
 	cLCD_Reset_Cursor();
 	// entry mode set
+	// RE=0, SD=0, IS=0
+	// Return home
 	cLCD_Entry_Mode_Set(BIT_DIRECTION_RIGHT, BIT_SHIFT_DISABLE);
+
+	// clear display
+	cLCD_Clear_Display();
 	// display on
 	cLCD_Display_Control(BIT_DISPLAY_ON, BIT_CURSOR_OFF, BIT_BLINK_OFF);
 
@@ -348,14 +376,22 @@ void cLCD_Change_Brightness(int16_t b)
 	cLCD_Function_Set(BIT_LINE_NBR_EVEN, BIT_DOUBLE_HEIGHT_OFF, BIT_RE_HIGH, BIT_IS_LOW);
 	cLCD_OLED_Characterization(BIT_SD_HIGH);
 
-	if((*OSRegister[OS_SERIALNUM5].addr & 0b0000000011111111) == 0x31)
+	if(((*OSRegister[OS_SERIALNUM0].addr & 0b1111111100000000) >> 8) == 0x48 )
 	{
-		cLCD_Set_Contrast(0xCF * b / 100);
+		cLCD_Set_Contrast( 0xB0 * b / 100);
 	}
 	else
 	{
-		cLCD_Set_Contrast( 0x28 * b / 100);
+		if((*OSRegister[OS_SERIALNUM5].addr & 0b0000000011111111) == 0x31)
+		{
+			cLCD_Set_Contrast( 0xCF * b / 100);
+		}
+		else
+		{
+			cLCD_Set_Contrast( 0xB0 * b / 100);
+		}
 	}
+
 	//cLCD_Set_Contrast(0x00 + ((uint8_t) b << 4));
 	cLCD_OLED_Characterization(BIT_SD_LOW);
 	cLCD_Function_Set(BIT_LINE_NBR_EVEN, BIT_DOUBLE_HEIGHT_OFF, BIT_RE_LOW, BIT_IS_LOW);

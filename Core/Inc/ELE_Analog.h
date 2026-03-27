@@ -1696,9 +1696,9 @@ extern TIM_HandleTypeDef 			htim2;//declared from main.c
 #endif
 #define CL_OUT_Constant_A           (4095.0F / 2.5 * 62 * (1000 + 8250 + 20000) / 20000 / 1000 / 100) //mA Not x100
 
-#define PT100_A			       	 	15.2293562F //6.79551434F
-#define PT100_B			        	142.768399F //155.632486F
-#define PT100_C			        	-107.992589F//-112.285102F
+//#define PT100_A			       	 	15.2293562F //6.79551434F
+//#define PT100_B			        	142.768399F //155.632486F
+//#define PT100_C			        	-107.992589F//-112.285102F
 
 extern ADC_HandleTypeDef 			hadc1;//declared from main.c
 extern ADC_HandleTypeDef 			hadc2;//declared from main.c
@@ -1866,6 +1866,8 @@ HAL_StatusTypeDef ADS_WriteSingleRegister(uint8_t addrMask, uint16_t data, uint8
 void ADS_MCLK_Update(void);
 void ANA_ADS_INIT(void);
 void ANA_ADS_Stop();
+void ANA_ADS_Restart();
+void ANA_ADS_Restart2();
 HAL_StatusTypeDef ANA_ADS_SPI_DMA_Start();
 HAL_StatusTypeDef ANA_ADS_Update();
 
@@ -1885,6 +1887,7 @@ HAL_StatusTypeDef ADS_Harmonic_Analysis(ADS_HarmonicsTypeDef *H);
 HAL_StatusTypeDef ADS_Find_FundamentalFreq(ADS_FundamentalFreqTypeDef *F);
 
 void Assert_RMS(int16_t *value, int16_t min, int16_t max);
+void Assert_REAL(int16_t* value, int16_t min, int16_t max);
 void Assert_ADS(float* value, float cutOff);
 
 

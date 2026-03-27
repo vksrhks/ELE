@@ -1,0 +1,15 @@
+!SESSION 2025-10-15 10:02:14.653 -----------------------------------------------
+eclipse.buildId=Version 1.14.1
+java.version=17.0.8.1
+java.vendor=Eclipse Adoptium
+BootLoader constants: OS=win32, ARCH=x86_64, WS=win32, NL=ko_KR
+Command-line arguments:  -os win32 -ws win32 -arch x86_64
+
+!ENTRY com.st.stm32cube.ide.mcu.informationcenter 4 4 2025-10-15 10:03:33.522
+!MESSAGE CubeMX plugin appears to be active, Log4j initialization might be too late.
+
+!ENTRY com.st.stm32cube.ide.mcu.informationcenter 1 1 2025-10-15 10:03:33.534
+!MESSAGE Log4j2 initialized with config file D:\ELE\ELEv1.2\ELEv1.2a\ELEv1.2D2\ELE_IAPv1.0a1\.metadata\.log4j2.xml
+
+!ENTRY com.st.stm32cube.ide.mcu.ide 1 1 2025-10-15 10:03:41.980
+!MESSAGE Started RMI Server, listening on port 41340

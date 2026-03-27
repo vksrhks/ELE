@@ -131,12 +131,14 @@ typedef enum
 {
 	qspi_idle= 0,
 	qspi_write= 1,
-	qspi_Erase
+	qspi_Erase= 2,
+	qspi_KWH= 3,
+	qspi_KWH_ADDR = 6,
 } qspiCode;
 
 
 void ELE_QSPI_Init();
-void ELE_QSPI_Erase(uint16_t address);
+void ELE_QSPI_Erase(uint32_t address);
 void ELE_AutoPollingMem(void);
 void ELE_QSPI_Read(uint32_t address, uint8_t *aRxBuf , uint32_t Size);
 void ELE_QSPI_Write(uint32_t address , uint8_t *aTxBuf, uint32_t Size);

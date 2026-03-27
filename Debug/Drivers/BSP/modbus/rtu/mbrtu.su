@@ -1,8 +1,8 @@
-mbrtu.c:82:1:eMBRTUInit	24	static,ignoring_inline_asm
-mbrtu.c:132:1:eMBRTUStart	8	static,ignoring_inline_asm
-mbrtu.c:148:1:eMBRTUStop	8	static,ignoring_inline_asm
-mbrtu.c:157:1:eMBRTUReceive	32	static,ignoring_inline_asm
-mbrtu.c:197:1:eMBRTUSend	24	static,ignoring_inline_asm
-mbrtu.c:242:1:xMBRTUReceiveFSM	16	static
-mbrtu.c:309:1:xMBRTUTransmitFSM	16	static
-mbrtu.c:348:1:xMBRTUTimerT35Expired	16	static
+../Drivers/BSP/modbus/rtu/mbrtu.c:82:1:eMBRTUInit	24	static,ignoring_inline_asm
+../Drivers/BSP/modbus/rtu/mbrtu.c:132:1:eMBRTUStart	8	static,ignoring_inline_asm
+../Drivers/BSP/modbus/rtu/mbrtu.c:148:1:eMBRTUStop	8	static,ignoring_inline_asm
+../Drivers/BSP/modbus/rtu/mbrtu.c:157:1:eMBRTUReceive	32	static,ignoring_inline_asm
+../Drivers/BSP/modbus/rtu/mbrtu.c:197:1:eMBRTUSend	24	static,ignoring_inline_asm
+../Drivers/BSP/modbus/rtu/mbrtu.c:242:1:xMBRTUReceiveFSM	16	static
+../Drivers/BSP/modbus/rtu/mbrtu.c:309:1:xMBRTUTransmitFSM	16	static
+../Drivers/BSP/modbus/rtu/mbrtu.c:348:1:xMBRTUTimerT35Expired	16	static

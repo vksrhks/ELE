@@ -1,4 +1,4 @@
-/* USER CODE BEGIN Header */
+/* USER CODE BEGIN Header dafdsaasdfasd*/
 /**
   ******************************************************************************
   * @file           : main.h
@@ -32,10 +32,13 @@ extern "C" {
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#define actPowerKWH 18
-#define reactPowerKWH 19
+#define actPowerMWH 20
+#define reactPowerMWH 21
+#define actPowerKWH 22
+#define reactPowerKWH 23
 #define IAP_RESTART 15
-#define MOTOR_LIF 10
+#define MOTOR_STATUS 14
+#define Z_STATUS 16
 #define IP_ADDR 10
 #define SUB_ADDR 11
 #define GATE_ADDR 12
@@ -43,15 +46,19 @@ extern "C" {
 
 
 #define CT_VALUE 80
+#define RMS_LOW_ADDR 2099
+#define RMS_LOW_CNT 7680
 
 
-#define ELE_VERSION 0x12a5 // Version
+#define ELE_VERSION 0x12E2 // Version
 
 #define OS_VERSION 1  // 0 : 1.1d, 1: 1.2a
 
 
-#define BootLoader 0 // 0: Debug 1: IAP 2: DFU
+#define BootLoader 1   // 0: Debug 1: IAP 2: DFU
 
+
+#define POWER_NBR 200
 #define UI_X100_MSK 0b00100000
 #define UI_MAX_MAK 0b00000010
 /* USER CODE END Includes */
@@ -527,7 +534,6 @@ typedef enum OS_Enum {
 	OS_STATUS_PLV=508,
 	OS_Active_KWH=509,
 	OS_Reactive_KWH=510,
-	OS_OF_Duration=797,
 	OS_REV_ONOFF=511,
 	OS_REV_Threshold=512,
 	OS_REV_Duration=513,
@@ -711,9 +717,6 @@ typedef enum OS_Enum {
 	OS_PW_VALUE3=700,
 	OS_PW_VALUE4=701,
 	OS_FRESET=702,
-//	OS_Motor_Day=703,
-//	OS_Motor_Hour=704,
-//	OS_Motor_CountOfStart=705,
 	OS_Motor_Reset_Confirm=706,
 	OS_EOCR_RUN_day=707,
 	OS_EOCR_RUN_Hour=708,
@@ -753,6 +756,13 @@ typedef enum OS_Enum {
 	OS_Rev_V_FAULT=794,
 	OS_MOTOR_STATUS=795,
 	OS_Alert_FAULT=796,
+	OS_OF_Duration=797,
+	OS_SHOW_P_MWh_KWh = 798, //addr
+
+	OS_PT_OnOff = 799,
+	OS_PT_2nd_Numer = 800,
+	OS_PT_2nd_Denom = 801,
+
 	OS_LOGIC0_CMD=1023,
 	OS_LOGIC0_OBJ0=1024,
 	OS_LOGIC0_OBJ1=1025,
@@ -896,28 +906,6 @@ typedef enum OS_Enum {
 	OS_Remap_36=1335,
 	OS_Remap_37=1336,
 	OS_Remap_38=1337,
-	OS_Remap_39=1338,
-	OS_Remap_40=1339,
-	OS_Remap_41=1340,
-	OS_Remap_42=1341,
-	OS_Remap_43=1342,
-	OS_Remap_44=1343,
-	OS_Remap_45=1344,
-	OS_Remap_46=1345,
-	OS_Remap_47=1346,
-	OS_Remap_48=1347,
-	OS_Remap_49=1348,
-	OS_Remap_50=1349,
-	OS_Remap_51=1350,
-	OS_Remap_52=1351,
-	OS_Remap_53=1352,
-	OS_Remap_54=1353,
-	OS_Remap_55=1354,
-	OS_Remap_56=1355,
-	OS_Remap_57=1356,
-	OS_Remap_58=1357,
-	OS_Remap_59=1358,
-	OS_Remap_60=1359,
 	OS_Remap_61=1360,
 	OS_Remap_62=1361,
 	OS_Remap_63=1362,
@@ -971,6 +959,17 @@ typedef enum OS_Enum {
 	OS_Remap_111=1410,
 	OS_Remap_112=1411,
 	OS_Remap_113=1412,
+	OS_Remap_114=1413,
+	OS_Remap_115=1414,
+	OS_Remap_116=1415,
+	OS_Remap_117=1416,
+	OS_Remap_118=1417,
+	OS_Remap_119=1418,
+	OS_Remap_120=1419,
+
+	OS_LowData_READ=1500,
+	OS_LowData_SELECT=1501,
+	OS_CTRatio_Value=1900,
 	OS_SETRTC_YY=1912,
 	OS_SETRTC_MM=1913,
 	OS_SETRTC_DD=1914,
@@ -988,11 +987,14 @@ typedef enum OS_Enum {
 	OS_Remote_FRESET=1926,
 	OS_Remote_Restart=1927,
 	OS_Remote_Restore=1928,
+	OS_Kwh_Update=1929,
+	OS_rKwh_Update=1930,
+
+	OS_Watchdog=2043,
 	OS_Verification=2044,
 	OS_IAP_Reset=2045,
-	OS_ADS_Reset=2046,
-	OS_INIT_TEMP=2047
-
+	OS_Command=2046,
+	OS_Defult_Save=2047
 
 
 } OS_Enum;

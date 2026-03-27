@@ -10,6 +10,8 @@
 #include "lwip/tcp.h"
 #include "ELE_Analog.h"
 #include "EOCR.h"
+#include "main.h"
+extern UART_HandleTypeDef huart2;
 typedef enum Level_Enum {
 	Everyone = 1,
 	Admin = 2,
@@ -22,7 +24,7 @@ extern WC_TypeDef wt[];
 #define REG_INPUT_START 500
 #define REG_INPUT_NREGS 100
 #define REG_HOLDING_START 0x01
-#define REG_HOLDING_NREGS 2048
+#define REG_HOLDING_NREGS 20000
 #define REG_COILS_START 0x01
 #define REG_COILS_NREGS 100
 eMBErrorCode eStatus;
@@ -40,6 +42,7 @@ extern struct netif gnetif;
 extern ELE_QSPI_Buffer QSPI_Buf;
 extern uint16_t aTxBuffer[2048];
 extern RTC_HandleTypeDef hrtc;
+extern UART_HandleTypeDef huart2;
 extern RTC_TimeTypeDef sTime;
 extern RTC_DateTypeDef sDate;
 extern uint8_t B2D(uint8_t byte);
@@ -65,8 +68,13 @@ extern ADS_PowerTypeDef adsP;
 extern uint8_t resetFlag;
 extern uint32_t aBKPDataReg[32];
 extern void CAL_Write(void);
+void KWH_Write(void);
 extern void Register_Write(void);
 void User_notification(struct netif *netif);
+
+
+
+uint8_t modbusDataFlag = 0;
 void modbuTcpOn(void)
 {
 	  //eMBDisable();
@@ -91,6 +99,10 @@ void modbusRTUOn(void)
 
 	  //eMBDisable();
 	  eMBClose();
+	  
+	  // [수정 17] UART 하드웨어 완전 리셋 (고착 방지)
+	  HAL_UART_DeInit(&huart2);
+	  MX_USART2_UART_Init();
 
 	  if(wt[RTU_Speed].setValue == 0)
 	  {
@@ -206,10 +218,11 @@ eMBErrorCode eMBRegInputCB( UCHAR * pucRegBuffer, USHORT usAddress, USHORT usNRe
 eMBErrorCode eMBRegHoldingCB( UCHAR * pucRegBuffer, USHORT usAddress, USHORT usNRegs, eMBRegisterMode eMode )
 {
   eMBErrorCode    eStatus = MB_ENOERR;
-  int             iRegIndex;
+  uint16_t             iRegIndex;
   int16_t 		  CTDenom, CTNumer, ZCTDenom, ZCTNumer;
   if( ( usAddress >= REG_HOLDING_START ) && ( usAddress + usNRegs <= REG_HOLDING_START + REG_HOLDING_NREGS ) )
   {
+	  modbusDataFlag = 1;
     iRegIndex = ( int )( usAddress - usRegHoldingStart );
     switch ( eMode )
     {
@@ -275,11 +288,40 @@ eMBErrorCode eMBRegHoldingCB( UCHAR * pucRegBuffer, USHORT usAddress, USHORT usN
 			*OSRegister[OS_QSPI_Write].addr = 0;
 			Register_Write();
 		}
-		if(*OSRegister[OS_ADS_Reset].addr == 1)
+		if(*OSRegister[OS_Command].addr > 0)
 		{
-			*OSRegister[OS_ADS_Reset].addr = 0;
-			ANA_ADS_Stop();
-			ANA_ADS_INIT();
+			if(*OSRegister[OS_Command].addr == 1)
+			{
+				wt[MODBUS_TCPRTU].setValue = 0;//TCP
+				DISP_Modbus();
+			}
+			else if(*OSRegister[OS_Command].addr == 2)
+			{
+				wt[MODBUS_TCPRTU].setValue = 1; //RTU
+				DISP_Modbus();
+			}
+			else if(*OSRegister[OS_Command].addr == 3)
+			{
+				ANA_ADS_Stop();
+				ANA_ADS_INIT();
+			}
+			else if(*OSRegister[OS_Command].addr == 4)
+			{
+				ANA_ADS_Restart();
+			}
+			else if(*OSRegister[OS_Command].addr == 5)
+			{
+				ANA_ADS_Restart2();
+			}
+			else if(*OSRegister[OS_Command].addr == 6)
+			{
+				HAL_GPIO_WritePin(ADS_NRST_GPIO_Port, ADS_NRST_Pin, GPIO_PIN_RESET);
+			}
+			else if(*OSRegister[OS_Command].addr == 7)
+			{
+				HAL_GPIO_WritePin(ADS_NRST_GPIO_Port, ADS_NRST_Pin, GPIO_PIN_SET);
+			}
+			*OSRegister[OS_Command].addr = 0;
 		}
 		if(*OSRegister[OS_Remote_FRESET].addr == 1)
 		{
@@ -297,6 +339,7 @@ eMBErrorCode eMBRegHoldingCB( UCHAR * pucRegBuffer, USHORT usAddress, USHORT usN
 			resetFlag = 1;
 			Register_Write();
 		}
+
 		if(*OSRegister[OS_SET_RTC].addr == 1)
 		{
 			sDate.Year = D2B(*OSRegister[OS_SETRTC_YY].addr);
@@ -312,9 +355,9 @@ eMBErrorCode eMBRegHoldingCB( UCHAR * pucRegBuffer, USHORT usAddress, USHORT usN
 
 			*OSRegister[OS_SET_RTC].addr = 0;
 		}
-		if(*OSRegister[OS_INIT_TEMP].addr == 1)
+		if(*OSRegister[OS_Defult_Save].addr == 1)
 		{
-			*OSRegister[OS_INIT_TEMP].addr = 0;
+			*OSRegister[OS_Defult_Save].addr = 0;
 
 			CAL_Write();
 		}
@@ -325,6 +368,7 @@ eMBErrorCode eMBRegHoldingCB( UCHAR * pucRegBuffer, USHORT usAddress, USHORT usN
 			resetFlag = 1;
 			Register_Write();
 		}
+
 		break;
 
     }
@@ -336,6 +380,7 @@ eMBErrorCode eMBRegHoldingCB( UCHAR * pucRegBuffer, USHORT usAddress, USHORT usN
 
 //  HAL_GPIO_TogglePin(LED2_GPIO_Port, LED2_Pin);
 
+  modbusDataFlag = 0;
   return eStatus;
 }
 
@@ -1208,28 +1253,6 @@ void Authority_Init(void)
 	OSRegister[OS_Remap_36].writeLv = Super;
 	OSRegister[OS_Remap_37].writeLv = Super;
 	OSRegister[OS_Remap_38].writeLv = Super;
-	OSRegister[OS_Remap_39].writeLv = Super;
-	OSRegister[OS_Remap_40].writeLv = Super;
-	OSRegister[OS_Remap_41].writeLv = Super;
-	OSRegister[OS_Remap_42].writeLv = Super;
-	OSRegister[OS_Remap_43].writeLv = Super;
-	OSRegister[OS_Remap_44].writeLv = Super;
-	OSRegister[OS_Remap_45].writeLv = Super;
-	OSRegister[OS_Remap_46].writeLv = Super;
-	OSRegister[OS_Remap_47].writeLv = Super;
-	OSRegister[OS_Remap_48].writeLv = Super;
-	OSRegister[OS_Remap_49].writeLv = Super;
-	OSRegister[OS_Remap_50].writeLv = Super;
-	OSRegister[OS_Remap_51].writeLv = Super;
-	OSRegister[OS_Remap_52].writeLv = Super;
-	OSRegister[OS_Remap_53].writeLv = Super;
-	OSRegister[OS_Remap_54].writeLv = Super;
-	OSRegister[OS_Remap_55].writeLv = Super;
-	OSRegister[OS_Remap_56].writeLv = Super;
-	OSRegister[OS_Remap_57].writeLv = Super;
-	OSRegister[OS_Remap_58].writeLv = Super;
-	OSRegister[OS_Remap_59].writeLv = Super;
-	OSRegister[OS_Remap_60].writeLv = Super;
 	OSRegister[OS_Remap_61].writeLv = Super;
 	OSRegister[OS_Remap_62].writeLv = Super;
 	OSRegister[OS_Remap_63].writeLv = Super;
@@ -1281,6 +1304,19 @@ void Authority_Init(void)
 	OSRegister[OS_Remap_109].writeLv = Super;
 	OSRegister[OS_Remap_110].writeLv = Super;
 	OSRegister[OS_Remap_111].writeLv = Super;
+	OSRegister[OS_Remap_112].writeLv = Super;
+	OSRegister[OS_Remap_113].writeLv = Super;
+	OSRegister[OS_Remap_114].writeLv = Super;
+	OSRegister[OS_Remap_115].writeLv = Super;
+	OSRegister[OS_Remap_116].writeLv = Super;
+	OSRegister[OS_Remap_117].writeLv = Super;
+	OSRegister[OS_Remap_118].writeLv = Super;
+	OSRegister[OS_Remap_119].writeLv = Super;
+	OSRegister[OS_Remap_120].writeLv = Super;
+
+
+
+	OSRegister[OS_CTRatio_Value].writeLv = Admin;
 	OSRegister[OS_SETRTC_YY].writeLv = Admin;
 	OSRegister[OS_SETRTC_MM].writeLv = Admin;
 	OSRegister[OS_SETRTC_DD].writeLv = Admin;
@@ -1294,14 +1330,18 @@ void Authority_Init(void)
 	OSRegister[OS_SERIALNUM3].writeLv = Super;
 	OSRegister[OS_SERIALNUM4].writeLv = Super;
 	OSRegister[OS_SERIALNUM5].writeLv = Super;
+	OSRegister[OS_Watchdog].writeLv = Super;
 	OSRegister[OS_QSPI_Write].writeLv = Engineer;
 	OSRegister[OS_Remote_FRESET].writeLv = Engineer;
 	OSRegister[OS_Remote_Restart].writeLv = Engineer;
 	OSRegister[OS_Remote_Restore].writeLv = Engineer;
-	OSRegister[OS_ADS_Reset].writeLv = Super;
-	OSRegister[OS_INIT_TEMP].writeLv = Super;
+	OSRegister[OS_Command].writeLv = Super;
+	OSRegister[OS_Defult_Save].writeLv = Super;
+	OSRegister[OS_Kwh_Update].writeLv = Super;
+	OSRegister[OS_rKwh_Update].writeLv = Super;
 
-
+	OSRegister[OS_LowData_READ].writeLv = Admin;
+	OSRegister[OS_LowData_SELECT].writeLv = Admin;
 
 
 
@@ -2117,28 +2157,6 @@ void Authority_Init(void)
 	OSRegister[OS_Remap_36].readLv = Everyone;
 	OSRegister[OS_Remap_37].readLv = Everyone;
 	OSRegister[OS_Remap_38].readLv = Everyone;
-	OSRegister[OS_Remap_39].readLv = Everyone;
-	OSRegister[OS_Remap_40].readLv = Everyone;
-	OSRegister[OS_Remap_41].readLv = Everyone;
-	OSRegister[OS_Remap_42].readLv = Everyone;
-	OSRegister[OS_Remap_43].readLv = Everyone;
-	OSRegister[OS_Remap_44].readLv = Everyone;
-	OSRegister[OS_Remap_45].readLv = Everyone;
-	OSRegister[OS_Remap_46].readLv = Everyone;
-	OSRegister[OS_Remap_47].readLv = Everyone;
-	OSRegister[OS_Remap_48].readLv = Everyone;
-	OSRegister[OS_Remap_49].readLv = Everyone;
-	OSRegister[OS_Remap_50].readLv = Everyone;
-	OSRegister[OS_Remap_51].readLv = Everyone;
-	OSRegister[OS_Remap_52].readLv = Everyone;
-	OSRegister[OS_Remap_53].readLv = Everyone;
-	OSRegister[OS_Remap_54].readLv = Everyone;
-	OSRegister[OS_Remap_55].readLv = Everyone;
-	OSRegister[OS_Remap_56].readLv = Everyone;
-	OSRegister[OS_Remap_57].readLv = Everyone;
-	OSRegister[OS_Remap_58].readLv = Everyone;
-	OSRegister[OS_Remap_59].readLv = Everyone;
-	OSRegister[OS_Remap_60].readLv = Everyone;
 	OSRegister[OS_Remap_61].readLv = Everyone;
 	OSRegister[OS_Remap_62].readLv = Everyone;
 	OSRegister[OS_Remap_63].readLv = Everyone;
@@ -2190,6 +2208,18 @@ void Authority_Init(void)
 	OSRegister[OS_Remap_109].readLv = Everyone;
 	OSRegister[OS_Remap_110].readLv = Everyone;
 	OSRegister[OS_Remap_111].readLv = Everyone;
+	OSRegister[OS_Remap_112].readLv = Everyone;
+	OSRegister[OS_Remap_113].readLv = Everyone;
+	OSRegister[OS_Remap_114].readLv = Everyone;
+	OSRegister[OS_Remap_115].readLv = Everyone;
+	OSRegister[OS_Remap_116].readLv = Everyone;
+	OSRegister[OS_Remap_117].readLv = Everyone;
+	OSRegister[OS_Remap_118].readLv = Everyone;
+	OSRegister[OS_Remap_119].readLv = Everyone;
+	OSRegister[OS_Remap_120].readLv = Everyone;
+
+
+	OSRegister[OS_CTRatio_Value].readLv = Admin;
 	OSRegister[OS_SETRTC_YY].readLv = Everyone;
 	OSRegister[OS_SETRTC_MM].readLv = Everyone;
 	OSRegister[OS_SETRTC_DD].readLv = Everyone;
@@ -2204,22 +2234,49 @@ void Authority_Init(void)
 	OSRegister[OS_SERIALNUM4].readLv = Everyone;
 	OSRegister[OS_SERIALNUM5].readLv = Everyone;
 	OSRegister[OS_QSPI_Write].readLv = Super;
+	OSRegister[OS_Watchdog].readLv = Super;
 	OSRegister[OS_Remote_FRESET].readLv = Super;
 	OSRegister[OS_Remote_Restart].readLv = Super;
 	OSRegister[OS_Remote_Restore].readLv = Super;
 	OSRegister[OS_IAP_Reset].readLv = Super;
 	OSRegister[OS_IAP_Reset].writeLv = Engineer;
-	OSRegister[OS_Verification].readLv = Super;
-	OSRegister[OS_Verification].writeLv = Super;
+	OSRegister[OS_Verification].readLv = 99;
+	OSRegister[OS_Verification].writeLv = 99;
 
-	OSRegister[OS_ADS_Reset].readLv = Super;
-	OSRegister[OS_INIT_TEMP].readLv = Super;
+	OSRegister[OS_Command].readLv = Super;
+	OSRegister[OS_Defult_Save].readLv = Super;
+	OSRegister[OS_Kwh_Update].readLv = Super;
+	OSRegister[OS_rKwh_Update].readLv = Super;
 
 	OSRegister[OS_Active_KWH].readLv = Everyone;
 	OSRegister[OS_Reactive_KWH].writeLv = Super;
 
 	OSRegister[OS_Active_KWH].readLv = Everyone;
 	OSRegister[OS_Reactive_KWH].writeLv = Super;
+
+
+	OSRegister[OS_OF_Duration].readLv = Everyone;
+	OSRegister[OS_OF_Duration].writeLv = Super;
+
+	OSRegister[OS_SHOW_P_MWh_KWh].readLv = Everyone;
+	OSRegister[OS_SHOW_P_MWh_KWh].writeLv = Super;
+
+
+
+	OSRegister[OS_PT_OnOff].readLv = Admin;
+	OSRegister[OS_PT_OnOff].writeLv = Super;
+
+	OSRegister[OS_PT_2nd_Numer].readLv = Admin;
+	OSRegister[OS_PT_2nd_Numer].writeLv = Super;
+
+	OSRegister[OS_PT_2nd_Denom].readLv = Admin;
+	OSRegister[OS_PT_2nd_Denom].writeLv = Super;
+
+
+	OSRegister[OS_LowData_READ].readLv = Everyone;
+	OSRegister[OS_LowData_SELECT].readLv = Everyone;
+
+
 
 	OSRegister[OS_R_Gain].addr = &adsCh[R].Slope;
 	OSRegister[OS_R_Offset].addr = &adsCh[R].Incpt;
@@ -2665,9 +2722,10 @@ void Authority_Init(void)
 	OSRegister[OS_MTR_LIFE_Min].addr = &OSRegister[OS_MTR_LIFE_Min].value;
 	OSRegister[OS_STATUS_PLI].addr = &OSRegister[OS_STATUS_PLI].value;
 	OSRegister[OS_STATUS_PLV].addr = &OSRegister[OS_STATUS_PLV].value;
-	OSRegister[OS_Active_KWH].addr = &OSRegister[OS_Active_KWH].value;
+	OSRegister[OS_Active_KWH].addr =  &wt[P_Hours_KWh].setValue;
 	OSRegister[OS_Reactive_KWH].addr = &OSRegister[OS_Reactive_KWH].value;
 	OSRegister[OS_OF_Duration].addr = &wt[OF_Freq_Duration].setValue;
+	OSRegister[OS_SHOW_P_MWh_KWh].addr = &wt[SHOWP_MWh_KWh].setValue;
 	OSRegister[OS_REV_ONOFF].addr = &wt[REV_OnOff].setValue;
 	OSRegister[OS_REV_Threshold].addr = &wt[THRES_Threshold].setValue;
 	OSRegister[OS_REV_Duration].addr = &wt[DELAY_Duration].setValue;
@@ -2812,7 +2870,7 @@ void Authority_Init(void)
 	OSRegister[OS_EOCR_Hour].addr = &wt[TIME_HH].setValue;
 	OSRegister[OS_EOCR_Min].addr = &wt[TIME_MM].setValue;
 	OSRegister[OS_EOCR_SEC].addr = &wt[TIME_SS].setValue;
-//	OSRegister[OS_EOCR_TimeSync].addr = &wt[TIME_OnOff].setValue;
+	//OSRegister[OS_EOCR_TimeSync].addr = &wt[TIME_OnOff].setValue;
 	OSRegister[OS_EOCR_Curloop].addr = &wt[CURLOOP_AO_Target].setValue;
 	OSRegister[OS_Modbus_Select].addr = &wt[MODBUS_TCPRTU].setValue;
 	OSRegister[OS_Modbus_IP1].addr = &wt[IP_1].setValue;
@@ -2998,7 +3056,7 @@ void Authority_Init(void)
 	OSRegister[OS_Remap_1].addr = OSRegister[OS_IL1].addr;
 	OSRegister[OS_Remap_2].addr = OSRegister[OS_IL2].addr;
 	OSRegister[OS_Remap_3].addr = OSRegister[OS_IL3].addr;
-	OSRegister[OS_Remap_4].addr = OSRegister[OS_Voltage_AVG].addr;
+	OSRegister[OS_Remap_4].addr = OSRegister[OS_Voltage_MIN].addr;
 	OSRegister[OS_Remap_5].addr = OSRegister[OS_Voltage_R].addr;
 	OSRegister[OS_Remap_6].addr = OSRegister[OS_Voltage_S].addr;
 	OSRegister[OS_Remap_7].addr = OSRegister[OS_Voltage_T].addr;
@@ -3025,89 +3083,81 @@ void Authority_Init(void)
 	OSRegister[OS_Remap_28].addr = OSRegister[OS_STATUS_PLV].addr;
 	OSRegister[OS_Remap_29].addr = OSRegister[OS_LOGIC_IN1].addr;
 	OSRegister[OS_Remap_30].addr = OSRegister[OS_LOGIC_IN2].addr;
-	OSRegister[OS_Remap_31].addr = OSRegister[OS_Harmonic_I1].addr;
-	OSRegister[OS_Remap_32].addr = OSRegister[OS_Harmonic_I3].addr;
-	OSRegister[OS_Remap_33].addr = OSRegister[OS_Harmonic_I5].addr;
-	OSRegister[OS_Remap_34].addr = OSRegister[OS_Harmonic_I7].addr;
-	OSRegister[OS_Remap_35].addr = OSRegister[OS_Harmonic_I9].addr;
-	OSRegister[OS_Remap_36].addr = OSRegister[OS_Harmonic_I11].addr;
-	OSRegister[OS_Remap_37].addr = OSRegister[OS_Harmonic_I13].addr;
-	OSRegister[OS_Remap_38].addr = OSRegister[OS_Harmonic_I15].addr;
-	OSRegister[OS_Remap_39].addr = OSRegister[OS_Harmonic_I17].addr;
-	OSRegister[OS_Remap_40].addr = OSRegister[OS_Harmonic_I19].addr;
-	OSRegister[OS_Remap_41].addr = OSRegister[OS_Harmonic_I21].addr;
-	OSRegister[OS_Remap_42].addr = OSRegister[OS_Harmonic_I23].addr;
-	OSRegister[OS_Remap_43].addr = OSRegister[OS_Harmonic_I25].addr;
-	OSRegister[OS_Remap_44].addr = OSRegister[OS_Harmonic_I27].addr;
-	OSRegister[OS_Remap_45].addr = OSRegister[OS_Harmonic_I29].addr;
-	OSRegister[OS_Remap_46].addr = OSRegister[OS_Harmonic_I31].addr;
-	OSRegister[OS_Remap_47].addr = OSRegister[OS_Harmonic_I33].addr;
-	OSRegister[OS_Remap_48].addr = OSRegister[OS_Harmonic_I35].addr;
-	OSRegister[OS_Remap_49].addr = OSRegister[OS_Harmonic_I37].addr;
-	OSRegister[OS_Remap_50].addr = OSRegister[OS_Harmonic_I39].addr;
-	OSRegister[OS_Remap_51].addr = OSRegister[OS_Harmonic_I41].addr;
-	OSRegister[OS_Remap_52].addr = OSRegister[OS_Harmonic_I43].addr;
-	OSRegister[OS_Remap_53].addr = OSRegister[OS_Harmonic_I45].addr;
-	OSRegister[OS_Remap_54].addr = OSRegister[OS_Harmonic_I47].addr;
-	OSRegister[OS_Remap_55].addr = OSRegister[OS_Harmonic_I49].addr;
-	OSRegister[OS_Remap_56].addr = OSRegister[OS_Harmonic_I51].addr;
-	OSRegister[OS_Remap_57].addr = OSRegister[OS_Harmonic_I53].addr;
-	OSRegister[OS_Remap_58].addr = OSRegister[OS_Harmonic_V1].addr;
-	OSRegister[OS_Remap_59].addr = OSRegister[OS_Harmonic_V3].addr;
-	OSRegister[OS_Remap_60].addr = OSRegister[OS_Harmonic_V5].addr;
-	OSRegister[OS_Remap_61].addr = OSRegister[OS_Harmonic_V7].addr;
-	OSRegister[OS_Remap_62].addr = OSRegister[OS_Harmonic_V9].addr;
-	OSRegister[OS_Remap_63].addr = OSRegister[OS_Harmonic_V11].addr;
-	OSRegister[OS_Remap_64].addr = OSRegister[OS_Harmonic_V13].addr;
-	OSRegister[OS_Remap_65].addr = OSRegister[OS_Harmonic_V15].addr;
-	OSRegister[OS_Remap_66].addr = OSRegister[OS_Harmonic_V17].addr;
-	OSRegister[OS_Remap_67].addr = OSRegister[OS_Harmonic_V19].addr;
-	OSRegister[OS_Remap_68].addr = OSRegister[OS_Harmonic_V21].addr;
-	OSRegister[OS_Remap_69].addr = OSRegister[OS_Harmonic_V23].addr;
-	OSRegister[OS_Remap_70].addr = OSRegister[OS_Harmonic_V25].addr;
-	OSRegister[OS_Remap_71].addr = OSRegister[OS_Harmonic_V27].addr;
-	OSRegister[OS_Remap_72].addr = OSRegister[OS_Harmonic_V29].addr;
-	OSRegister[OS_Remap_73].addr = OSRegister[OS_Harmonic_V31].addr;
-	OSRegister[OS_Remap_74].addr = OSRegister[OS_Harmonic_V33].addr;
-	OSRegister[OS_Remap_75].addr = OSRegister[OS_Harmonic_V35].addr;
-	OSRegister[OS_Remap_76].addr = OSRegister[OS_Harmonic_V37].addr;
-	OSRegister[OS_Remap_77].addr = OSRegister[OS_Harmonic_V39].addr;
-	OSRegister[OS_Remap_78].addr = OSRegister[OS_Harmonic_V41].addr;
-	OSRegister[OS_Remap_79].addr = OSRegister[OS_Harmonic_V43].addr;
-	OSRegister[OS_Remap_80].addr = OSRegister[OS_Harmonic_V45].addr;
-	OSRegister[OS_Remap_81].addr = OSRegister[OS_Harmonic_V47].addr;
-	OSRegister[OS_Remap_82].addr = OSRegister[OS_Harmonic_V49].addr;
-	OSRegister[OS_Remap_83].addr = OSRegister[OS_Harmonic_V51].addr;
-	OSRegister[OS_Remap_84].addr = OSRegister[OS_Harmonic_V53].addr;
-	OSRegister[OS_Remap_85].addr = OSRegister[OS_Harmonic_Z1].addr;
-	OSRegister[OS_Remap_86].addr = OSRegister[OS_Harmonic_Z3].addr;
-	OSRegister[OS_Remap_87].addr = OSRegister[OS_Harmonic_Z5].addr;
-	OSRegister[OS_Remap_88].addr = OSRegister[OS_Harmonic_Z7].addr;
-	OSRegister[OS_Remap_89].addr = OSRegister[OS_Harmonic_Z9].addr;
-	OSRegister[OS_Remap_90].addr = OSRegister[OS_Harmonic_Z11].addr;
-	OSRegister[OS_Remap_91].addr = OSRegister[OS_Harmonic_Z13].addr;
-	OSRegister[OS_Remap_92].addr = OSRegister[OS_Harmonic_Z15].addr;
-	OSRegister[OS_Remap_93].addr = OSRegister[OS_Harmonic_Z17].addr;
-	OSRegister[OS_Remap_94].addr = OSRegister[OS_Harmonic_Z19].addr;
-	OSRegister[OS_Remap_95].addr = OSRegister[OS_Harmonic_Z21].addr;
-	OSRegister[OS_Remap_96].addr = OSRegister[OS_Harmonic_Z23].addr;
-	OSRegister[OS_Remap_97].addr = OSRegister[OS_Harmonic_Z25].addr;
-	OSRegister[OS_Remap_98].addr = OSRegister[OS_Harmonic_Z27].addr;
-	OSRegister[OS_Remap_99].addr = OSRegister[OS_Harmonic_Z29].addr;
-	OSRegister[OS_Remap_100].addr = OSRegister[OS_Harmonic_Z31].addr;
-	OSRegister[OS_Remap_101].addr = OSRegister[OS_Harmonic_Z33].addr;
-	OSRegister[OS_Remap_102].addr = OSRegister[OS_Harmonic_Z35].addr;
-	OSRegister[OS_Remap_103].addr = OSRegister[OS_Harmonic_Z37].addr;
-	OSRegister[OS_Remap_104].addr = OSRegister[OS_Harmonic_Z39].addr;
-	OSRegister[OS_Remap_105].addr = OSRegister[OS_Harmonic_Z41].addr;
-	OSRegister[OS_Remap_106].addr = OSRegister[OS_Harmonic_Z43].addr;
-	OSRegister[OS_Remap_107].addr = OSRegister[OS_Harmonic_Z45].addr;
-	OSRegister[OS_Remap_108].addr = OSRegister[OS_Harmonic_Z47].addr;
-	OSRegister[OS_Remap_109].addr = OSRegister[OS_Harmonic_Z49].addr;
-	OSRegister[OS_Remap_110].addr = OSRegister[OS_Harmonic_Z51].addr;
-	OSRegister[OS_Remap_111].addr = OSRegister[OS_Harmonic_Z53].addr;
-	OSRegister[OS_Remap_112].addr = OSRegister[OS_Active_KWH].addr;
-	OSRegister[OS_Remap_113].addr = OSRegister[OS_Reactive_KWH].addr;
+	OSRegister[OS_Remap_31].addr = OSRegister[OS_Active_KWH].addr;
+	OSRegister[OS_Remap_32].addr = OSRegister[OS_Reactive_KWH].addr;
+	OSRegister[OS_Remap_33].addr = OSRegister[OS_Relay_Status].addr;
+	OSRegister[OS_Remap_34].addr = OSRegister[OS_MOTOR_STATUS].addr;
+	OSRegister[OS_Remap_35].addr = OSRegister[OS_Freq].addr;
+	OSRegister[OS_Remap_36].addr = OSRegister[OS_CurrentUB].addr;
+	OSRegister[OS_Remap_37].addr = OSRegister[OS_Voltage_UB].addr;
+	OSRegister[OS_Remap_38].addr = OSRegister[OS_MTR_LIFE_Min].addr;
+	OSRegister[OS_Remap_61].addr = OSRegister[OS_Harmonic_I1].addr;
+	OSRegister[OS_Remap_62].addr = OSRegister[OS_Harmonic_I2].addr;
+	OSRegister[OS_Remap_63].addr = OSRegister[OS_Harmonic_I3].addr;
+	OSRegister[OS_Remap_64].addr = OSRegister[OS_Harmonic_I4].addr;
+	OSRegister[OS_Remap_65].addr = OSRegister[OS_Harmonic_I5].addr;
+	OSRegister[OS_Remap_66].addr = OSRegister[OS_Harmonic_I6].addr;
+	OSRegister[OS_Remap_67].addr = OSRegister[OS_Harmonic_I7].addr;
+	OSRegister[OS_Remap_68].addr = OSRegister[OS_Harmonic_I8].addr;
+	OSRegister[OS_Remap_69].addr = OSRegister[OS_Harmonic_I9].addr;
+	OSRegister[OS_Remap_70].addr = OSRegister[OS_Harmonic_I10].addr;
+	OSRegister[OS_Remap_71].addr = OSRegister[OS_Harmonic_I11].addr;
+	OSRegister[OS_Remap_72].addr = OSRegister[OS_Harmonic_I13].addr;
+	OSRegister[OS_Remap_73].addr = OSRegister[OS_Harmonic_I15].addr;
+	OSRegister[OS_Remap_74].addr = OSRegister[OS_Harmonic_I17].addr;
+	OSRegister[OS_Remap_75].addr = OSRegister[OS_Harmonic_I19].addr;
+	OSRegister[OS_Remap_76].addr = OSRegister[OS_Harmonic_I21].addr;
+	OSRegister[OS_Remap_77].addr = OSRegister[OS_Harmonic_I23].addr;
+	OSRegister[OS_Remap_78].addr = OSRegister[OS_Harmonic_I25].addr;
+	OSRegister[OS_Remap_79].addr = OSRegister[OS_Harmonic_I27].addr;
+	OSRegister[OS_Remap_80].addr = OSRegister[OS_Harmonic_I29].addr;
+	OSRegister[OS_Remap_81].addr = OSRegister[OS_Harmonic_V1].addr;
+	OSRegister[OS_Remap_82].addr = OSRegister[OS_Harmonic_V2].addr;
+	OSRegister[OS_Remap_83].addr = OSRegister[OS_Harmonic_V3].addr;
+	OSRegister[OS_Remap_84].addr = OSRegister[OS_Harmonic_V4].addr;
+	OSRegister[OS_Remap_85].addr = OSRegister[OS_Harmonic_V5].addr;
+	OSRegister[OS_Remap_86].addr = OSRegister[OS_Harmonic_V6].addr;
+	OSRegister[OS_Remap_87].addr = OSRegister[OS_Harmonic_V7].addr;
+	OSRegister[OS_Remap_88].addr = OSRegister[OS_Harmonic_V8].addr;
+	OSRegister[OS_Remap_89].addr = OSRegister[OS_Harmonic_V9].addr;
+	OSRegister[OS_Remap_90].addr = OSRegister[OS_Harmonic_V10].addr;
+	OSRegister[OS_Remap_91].addr = OSRegister[OS_Harmonic_V11].addr;
+	OSRegister[OS_Remap_92].addr = OSRegister[OS_Harmonic_V13].addr;
+	OSRegister[OS_Remap_93].addr = OSRegister[OS_Harmonic_V15].addr;
+	OSRegister[OS_Remap_94].addr = OSRegister[OS_Harmonic_V17].addr;
+	OSRegister[OS_Remap_95].addr = OSRegister[OS_Harmonic_V19].addr;
+	OSRegister[OS_Remap_96].addr = OSRegister[OS_Harmonic_V21].addr;
+	OSRegister[OS_Remap_97].addr = OSRegister[OS_Harmonic_V23].addr;
+	OSRegister[OS_Remap_98].addr = OSRegister[OS_Harmonic_V25].addr;
+	OSRegister[OS_Remap_99].addr = OSRegister[OS_Harmonic_V27].addr;
+	OSRegister[OS_Remap_100].addr = OSRegister[OS_Harmonic_V29].addr;
+	OSRegister[OS_Remap_101].addr = OSRegister[OS_Harmonic_Z1].addr;
+	OSRegister[OS_Remap_102].addr = OSRegister[OS_Harmonic_Z2].addr;
+	OSRegister[OS_Remap_103].addr = OSRegister[OS_Harmonic_Z3].addr;
+	OSRegister[OS_Remap_104].addr = OSRegister[OS_Harmonic_Z4].addr;
+	OSRegister[OS_Remap_105].addr = OSRegister[OS_Harmonic_Z5].addr;
+	OSRegister[OS_Remap_106].addr = OSRegister[OS_Harmonic_Z6].addr;
+	OSRegister[OS_Remap_107].addr = OSRegister[OS_Harmonic_Z7].addr;
+	OSRegister[OS_Remap_108].addr = OSRegister[OS_Harmonic_Z8].addr;
+	OSRegister[OS_Remap_109].addr = OSRegister[OS_Harmonic_Z9].addr;
+	OSRegister[OS_Remap_110].addr = OSRegister[OS_Harmonic_Z10].addr;
+	OSRegister[OS_Remap_111].addr = OSRegister[OS_Harmonic_Z11].addr;
+	OSRegister[OS_Remap_112].addr = OSRegister[OS_Harmonic_Z13].addr;
+	OSRegister[OS_Remap_113].addr = OSRegister[OS_Harmonic_Z15].addr;
+	OSRegister[OS_Remap_114].addr = OSRegister[OS_Harmonic_Z17].addr;
+	OSRegister[OS_Remap_115].addr = OSRegister[OS_Harmonic_Z19].addr;
+	OSRegister[OS_Remap_116].addr = OSRegister[OS_Harmonic_Z21].addr;
+	OSRegister[OS_Remap_117].addr = OSRegister[OS_Harmonic_Z23].addr;
+	OSRegister[OS_Remap_118].addr = OSRegister[OS_Harmonic_Z25].addr;
+	OSRegister[OS_Remap_119].addr = OSRegister[OS_Harmonic_Z27].addr;
+	OSRegister[OS_Remap_120].addr = OSRegister[OS_Harmonic_Z29].addr;
+
+
+
+	OSRegister[OS_CTRatio_Value].addr = &OSRegister[OS_CTRatio_Value].value;
+
+
+
 	OSRegister[OS_SETRTC_YY].addr = &OSRegister[OS_SETRTC_YY].value;
 	OSRegister[OS_SETRTC_MM].addr = &OSRegister[OS_SETRTC_MM].value;
 	OSRegister[OS_SETRTC_DD].addr = &OSRegister[OS_SETRTC_DD].value;
@@ -3122,12 +3172,38 @@ void Authority_Init(void)
 	OSRegister[OS_SERIALNUM4].addr = &OSRegister[OS_SERIALNUM4].value;
 	OSRegister[OS_SERIALNUM5].addr = &OSRegister[OS_SERIALNUM5].value;
 	OSRegister[OS_QSPI_Write].addr = &OSRegister[OS_QSPI_Write].value;
+
+
+	OSRegister[OS_Watchdog].addr = &OSRegister[OS_Watchdog].value;
 	OSRegister[OS_Remote_FRESET].addr = &OSRegister[OS_Remote_FRESET].value;
 	OSRegister[OS_Remote_Restart].addr = &OSRegister[OS_Remote_Restart].value;
 	OSRegister[OS_Remote_Restore].addr = &OSRegister[OS_Remote_Restore].value;
 	OSRegister[OS_Verification].addr = &OSRegister[OS_Verification].value;
 	OSRegister[OS_IAP_Reset].addr = &OSRegister[OS_IAP_Reset].value;
-	OSRegister[OS_ADS_Reset].addr = &OSRegister[OS_ADS_Reset].value;
-	OSRegister[OS_INIT_TEMP].addr = &OSRegister[OS_INIT_TEMP].value;
+	OSRegister[OS_Command].addr = &OSRegister[OS_Command].value;
+	OSRegister[OS_Defult_Save].addr = &OSRegister[OS_Defult_Save].value;
+	OSRegister[OS_Kwh_Update].addr = &OSRegister[OS_Kwh_Update].value;
+	OSRegister[OS_rKwh_Update].addr = &OSRegister[OS_rKwh_Update].value;
+
+
+	OSRegister[OS_LowData_READ].addr = &OSRegister[OS_LowData_READ].value;
+	OSRegister[OS_LowData_SELECT].addr = &OSRegister[OS_LowData_SELECT].value;
+
+
+
+	OSRegister[OS_PT_OnOff].addr = &wt[PT_OnOff].setValue;
+	OSRegister[OS_PT_2nd_Numer].addr = &wt[PT_2nd_Numer].setValue;
+	OSRegister[OS_PT_2nd_Denom].addr = &wt[PT_2nd_Denom].setValue;
+
+	OSRegister[2000].addr = &OSRegister[2000].value;
+	for(uint16_t i = 0 ; i < RMS_LOW_CNT * 2 ; i++)
+	{
+		OSRegister[RMS_LOW_ADDR + i].readLv = Admin;
+		OSRegister[RMS_LOW_ADDR + i].writeLv = Super;
+		OSRegister[RMS_LOW_ADDR + i].addr = &OSRegister[RMS_LOW_ADDR + i].value;
+
+	}
+
+
 
 }
