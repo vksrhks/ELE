@@ -588,6 +588,14 @@ HAL_StatusTypeDef ANA_ADS_Update() // Put this function into SPI Callback;
 		}
 	}
 
+	// [수정] 위 분기문과 독립적으로 동작해야 RMS 연산(128-2)이 무시되지 않습니다.
+	// 126 % 64 = 62 이므로 else if로 묶여 있으면 위 코드가 실행되지 않는 C 로직 버그 방지
+	if (smpIndex % 64 == 64 - 2) 
+	{
+		// WREG 명령이 한 번 전송된 후, 반드시 버퍼 전체를 NULL(0x00)로 비워야 합니다.
+		memset(spiTxBuffer, 0, sizeof(spiTxBuffer));
+	}
+
 	if(smpIndex < 128 - 1)
 	{
 		smpIndex++;
@@ -789,7 +797,7 @@ void ADS_CalculateHalfRMS_UpdateGain()
 	float temp;
 	uint8_t gainFlag = 0;
 
-	//Half RMS: Calculate half Irms of R, S, T, inZ and exZ
+	// Half RMS 연산 (유지)
 	for(uint8_t ch = inZ; ch <= exZ; ch++)
 	{
 		arm_sqrt_f32(adsCh[ch].SqSum / ADS_HALF_QUARTER_SAMPLE, &temp);
@@ -799,31 +807,19 @@ void ADS_CalculateHalfRMS_UpdateGain()
 		Assert_RMS(&adsCh[ch].HalfRMS[hsRmsIndex], adsCh[ch].CutOffMin, adsCh[ch].CutOffMax);
 	}
 
-	// [수정 10.2] 이득이 실제로 변경될 때만 명령을 생성하도록 로직 최적화
+	// [핵심 변경 1] 현재 Gain과 목표 Gain이 '다를 때만' 플래그를 세웁니다!
 	for(uint8_t ch = inZ; ch <= exZ; ch++)
 	{
-		uint8_t nextGain;
-		if (adsCh[ch].RMS[rmsIndex] < adsCh[ch].GainThr)
+		uint8_t targetGain = (adsCh[ch].RMS[rmsIndex] < adsCh[ch].GainThr) ? adsCh[ch].GainIndex : ADS_GAIN_1;
+		if (adsCh[ch].Gain != targetGain) 
 		{
-			nextGain = adsCh[ch].GainIndex;
-		}
-		else
-		{
-			nextGain = ADS_GAIN_1;
-		}
-
-		if (adsCh[ch].Gain != nextGain)
-		{
-			adsCh[ch].Gain = nextGain;
+			adsCh[ch].Gain = targetGain;
 			gainFlag = 1;
 		}
 	}
 
 	if(gainFlag == 1)
 	{
-		// [수정 12.1] 이득 변경 시에도 공장 Idle 패턴을 먼저 복사한 뒤 필요한 부분만 덮어씀
-		memcpy(spiTxBuffer, ads_idle_tx_buf, sizeof(ads_idle_tx_buf));
-
 		uint16_t data = ADS_OPCODE_WREG | ((uint16_t)ADS_GAIN1_ADDRESS << 7) | 0x02;
 		spiTxBuffer[0] = (uint8_t)(data >> 8);
 		spiTxBuffer[1] = (uint8_t)data;
@@ -838,11 +834,11 @@ void ADS_CalculateHalfRMS_UpdateGain()
 	}
 	else
 	{
-		// [수정 12.1] 이득 변경이 없을 때는 공장 Idle 패턴과 100% 동일하게 복구
-		memcpy(spiTxBuffer, ads_idle_tx_buf, sizeof(ads_idle_tx_buf));
+		// [핵심 변경 2] Gain 변경이 없을 때는 반드시 NULL 커맨드로 돌려놓아 무한 필터 리셋 방지!
+		memset(spiTxBuffer, 0, sizeof(spiTxBuffer));
 	}
 
-	// [수정 11.1] 이득 변경 여부와 상관없이 매 64샘플마다 인덱스를 반드시 교체해야 함 (절반 측정 방지)
+	// [핵심 변경 3] IF문 밖으로 빼내어 무조건 버퍼 인덱스가 토글되도록 수정 (값이 반토막 나는 현상 방지)
 	hsRmsIndex ^= 0x01;
 }
 

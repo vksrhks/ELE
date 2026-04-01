@@ -3360,8 +3360,9 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 	  {
 		  spi_timeout_count++;
 		  
-		  // SPI가 50ms 이상 BUSY 상태면 강제 리셋 (5회 * 10ms)
-		  if (spi_timeout_count >= 5)
+		  // SPI가 50ms 이상 BUSY 상태면 강제 리셋 (400회 * 0.125ms = 50ms)
+		  // CnpTester 캘리브레이션 모드에서 Flash Save(약 45ms) 수행 중 끊김 방지.
+		  if (spi_timeout_count >= 400)
 		  {
 			  // 강력한 하드웨어 리셋
 			  HAL_SPI_DMAStop(&hspi2);
@@ -3401,25 +3402,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 		  ANA_ADS_SPI_DMA_Start();
 	  }
 	  
-	  // SPI DMA 완료 콜백이 호출되지 않았을 때 강제 처리
-	  // (DMA가 완료되었지만 RTU 통신 중 인터럽트 비활성화로 콜백이 누락된 경우)
-	  uint32_t now = HAL_GetTick();
-	  if (hspi2.State == HAL_SPI_STATE_BUSY_TX_RX && last_spi_update > 0)
-	  {
-		  // DMA 전송이 시작된 후 5ms 이상 지났으면 강제로 완료 처리
-		  if (now - last_spi_update > 5)
-		  {
-			  // DMA가 실제로 완료되었는지 확인 (RxXferCount가 0이면 완료)
-			  if (hspi2.RxXferCount == 0 && hspi2.TxXferCount == 0)
-			  {
-				  // DMA는 완료되었지만 콜백이 호출되지 않음
-				  // 강제로 콜백 호출하여 데이터 업데이트
-				  hspi2.State = HAL_SPI_STATE_READY;
-				  HAL_SPI_TxRxCpltCallback(&hspi2);
-				  last_spi_update = 0;
-			  }
-		  }
-	  }
+	  // [수정] 강제 콜백 제거 (SPI 데이터 프레임 엇박자 원인)
   }
   else if(htim->Instance ==TIM7) // 10ms TASK
   {
