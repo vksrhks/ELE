@@ -588,13 +588,6 @@ HAL_StatusTypeDef ANA_ADS_Update() // Put this function into SPI Callback;
 		}
 	}
 
-	// [수정] 위 분기문과 독립적으로 동작해야 RMS 연산(128-2)이 무시되지 않습니다.
-	// 126 % 64 = 62 이므로 else if로 묶여 있으면 위 코드가 실행되지 않는 C 로직 버그 방지
-	if (smpIndex % 64 == 64 - 2) 
-	{
-		// WREG 명령이 한 번 전송된 후, 반드시 버퍼 전체를 NULL(0x00)로 비워야 합니다.
-		memset(spiTxBuffer, 0, sizeof(spiTxBuffer));
-	}
 
 	if(smpIndex < 128 - 1)
 	{
@@ -802,19 +795,23 @@ void ADS_CalculateHalfRMS_UpdateGain()
 	{
 		arm_sqrt_f32(adsCh[ch].SqSum / ADS_HALF_QUARTER_SAMPLE, &temp);
 		adsCh[ch].SqSum = 0;
+
 		Assert_ADS(&temp, 512);
 		adsCh[ch].HalfRMS[hsRmsIndex] = (int16_t)(temp * adsCh[ch].Const) + adsCh[ch].Incpt;
 		Assert_RMS(&adsCh[ch].HalfRMS[hsRmsIndex], adsCh[ch].CutOffMin, adsCh[ch].CutOffMax);
 	}
 
-	// [핵심 변경 1] 현재 Gain과 목표 Gain이 '다를 때만' 플래그를 세웁니다!
+	//Update Current Gains
 	for(uint8_t ch = inZ; ch <= exZ; ch++)
 	{
-		uint8_t targetGain = (adsCh[ch].RMS[rmsIndex] < adsCh[ch].GainThr) ? adsCh[ch].GainIndex : ADS_GAIN_1;
-		if (adsCh[ch].Gain != targetGain) 
+		if (adsCh[ch].RMS[rmsIndex] < adsCh[ch].GainThr)
 		{
-			adsCh[ch].Gain = targetGain;
+			adsCh[ch].Gain = adsCh[ch].GainIndex;
 			gainFlag = 1;
+		}
+		else
+		{
+			adsCh[ch].Gain = ADS_GAIN_1;
 		}
 	}
 
@@ -831,15 +828,9 @@ void ADS_CalculateHalfRMS_UpdateGain()
 		data = (adsCh[L12].Gain << 12) | (adsCh[L23].Gain << 8) | (adsCh[L31].Gain << 4) | adsCh[exZ].Gain;
 		spiTxBuffer[8] = (uint8_t)(data >> 8);
 		spiTxBuffer[9] = (uint8_t)data;
-	}
-	else
-	{
-		// [핵심 변경 2] Gain 변경이 없을 때는 반드시 NULL 커맨드로 돌려놓아 무한 필터 리셋 방지!
-		memset(spiTxBuffer, 0, sizeof(spiTxBuffer));
-	}
 
-	// [핵심 변경 3] IF문 밖으로 빼내어 무조건 버퍼 인덱스가 토글되도록 수정 (값이 반토막 나는 현상 방지)
-	hsRmsIndex ^= 0x01;
+		hsRmsIndex ^= 0x01;
+	}
 }
 
 void Assert_RMS(int16_t* value, int16_t min, int16_t max)
