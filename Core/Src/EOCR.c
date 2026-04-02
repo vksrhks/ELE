@@ -357,8 +357,11 @@ void CurrentCheck(void)
 					// SPI 상태가 정말로 이상할 때만 딱 한 번 실행
 					if (hspi2.State != HAL_SPI_STATE_READY || (hspi2.Instance->SR & SPI_FLAG_BSY))
 					{
-						//ANA_ADS_INIT(); 
-						//ANA_ADC_INIT();
+						if(*OSRegister[OS_Super].addr != 7805)
+						{
+							ANA_ADS_INIT();
+							ANA_ADC_INIT();
+						}
 						
 						recovery_done_flag = 1; 
 						skip_check_cnt = 10;    // 리셋 후 0.5초간(50ms * 10) 복구 시도만 중단 (노이즈 방지)

@@ -3349,60 +3349,60 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 	  static uint32_t last_spi_update = 0;
 	  static uint8_t spi_timeout_count = 0;
 	  
-	  //HAL_StatusTypeDef status =
+	  HAL_StatusTypeDef status =
 			  ANA_ADS_SPI_DMA_Start();
 	  
-//	  if (status == HAL_OK)
-//	  {
-//		  spi_timeout_count = 0;
-//		  last_spi_update = HAL_GetTick();
-//	  }
-//	  else if (status == HAL_BUSY)
-//	  {
-//		  spi_timeout_count++;
-//
-//		  // SPI가 50ms 이상 BUSY 상태면 강제 리셋 (400회 * 0.125ms = 50ms)
-//		  // CnpTester 캘리브레이션 모드에서 Flash Save(약 45ms) 수행 중 끊김 방지.
-//		  if (spi_timeout_count >= 400)
-//		  {
-//			  // 강력한 하드웨어 리셋
-//			  HAL_SPI_DMAStop(&hspi2);
-//			  HAL_DMA_Abort(hspi2.hdmarx);
-//			  HAL_DMA_Abort(hspi2.hdmatx);
-//
-//			  CLEAR_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
-//			  __HAL_SPI_DISABLE_IT(&hspi2, SPI_IT_TXE | SPI_IT_RXNE | SPI_IT_ERR);
-//			  CLEAR_BIT(hspi2.Instance->CR2, SPI_CR2_RXDMAEN | SPI_CR2_TXDMAEN);
-//
-//			  hspi2.State = HAL_SPI_STATE_READY;
-//			  hspi2.ErrorCode = HAL_SPI_ERROR_NONE;
-//			  hspi2.RxXferCount = 0;
-//			  hspi2.TxXferCount = 0;
-//
-//			  hspi2.hdmarx->State = HAL_DMA_STATE_READY;
-//			  hspi2.hdmatx->State = HAL_DMA_STATE_READY;
-//
-//			  SET_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
-//			  __HAL_SPI_CLEAR_OVRFLAG(&hspi2);
-//
-//			  spi_timeout_count = 0;
-//			  last_spi_update = HAL_GetTick();
-//			  ANA_ADS_SPI_DMA_Start();
-//		  }
-//	  }
-//	  else
-//	  {
-//		  // HAL_ERROR 등 다른 에러
-//		  HAL_SPI_DMAStop(&hspi2);
-//		  CLEAR_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
-//		  SET_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
-//		  __HAL_SPI_CLEAR_OVRFLAG(&hspi2);
-//		  hspi2.State = HAL_SPI_STATE_READY;
-//		  hspi2.ErrorCode = HAL_SPI_ERROR_NONE;
-//		  last_spi_update = HAL_GetTick();
-//		  ANA_ADS_SPI_DMA_Start();
-//	  }
-//
+	  if (status == HAL_OK)
+	  {
+		  spi_timeout_count = 0;
+		  last_spi_update = HAL_GetTick();
+	  }
+	  else if (status == HAL_BUSY)
+	  {
+		  spi_timeout_count++;
+
+		  // SPI가 50ms 이상 BUSY 상태면 강제 리셋 (400회 * 0.125ms = 50ms)
+		  // CnpTester 캘리브레이션 모드에서 Flash Save(약 45ms) 수행 중 끊김 방지.
+		  if (spi_timeout_count >= 400)
+		  {
+			  // 강력한 하드웨어 리셋
+			  HAL_SPI_DMAStop(&hspi2);
+			  HAL_DMA_Abort(hspi2.hdmarx);
+			  HAL_DMA_Abort(hspi2.hdmatx);
+
+			  CLEAR_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
+			  __HAL_SPI_DISABLE_IT(&hspi2, SPI_IT_TXE | SPI_IT_RXNE | SPI_IT_ERR);
+			  CLEAR_BIT(hspi2.Instance->CR2, SPI_CR2_RXDMAEN | SPI_CR2_TXDMAEN);
+
+			  hspi2.State = HAL_SPI_STATE_READY;
+			  hspi2.ErrorCode = HAL_SPI_ERROR_NONE;
+			  hspi2.RxXferCount = 0;
+			  hspi2.TxXferCount = 0;
+
+			  hspi2.hdmarx->State = HAL_DMA_STATE_READY;
+			  hspi2.hdmatx->State = HAL_DMA_STATE_READY;
+
+			  SET_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
+			  __HAL_SPI_CLEAR_OVRFLAG(&hspi2);
+
+			  spi_timeout_count = 0;
+			  last_spi_update = HAL_GetTick();
+			  ANA_ADS_SPI_DMA_Start();
+		  }
+	  }
+	  else
+	  {
+		  // HAL_ERROR 등 다른 에러
+		  HAL_SPI_DMAStop(&hspi2);
+		  CLEAR_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
+		  SET_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
+		  __HAL_SPI_CLEAR_OVRFLAG(&hspi2);
+		  hspi2.State = HAL_SPI_STATE_READY;
+		  hspi2.ErrorCode = HAL_SPI_ERROR_NONE;
+		  last_spi_update = HAL_GetTick();
+		  ANA_ADS_SPI_DMA_Start();
+	  }
+
 	  // [수정] 강제 콜백 제거 (SPI 데이터 프레임 엇박자 원인)
   }
   else if(htim->Instance ==TIM7) // 10ms TASK
