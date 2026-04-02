@@ -148,11 +148,11 @@ Row_TypeDef rt[] = {
 
     {PINFO, " RUN T:****D**hr", 0x00},
 #if OS_VERSION == 1
-    {PINFO, " FIRMWARE:v1.2LL", 0x00},
+    {PINFO, " FIRMWARE:v1.2E4", 0x00},
 #else
     {PINFO, " FIRMWARE:v1.1d8", 0x00},
 #endif
-	{PINFO, "    18 MAR 2026", 0x00 },
+	{PINFO, "     1 APR 2026", 0x00 },
     {PINFO, " UYeG.CO.KR     ", 0x00},
     {PINFO, " MAC ADDRESS\xDD   ", 0x00},
     {PINFO, "  F469:D53*:****", 0x00},
