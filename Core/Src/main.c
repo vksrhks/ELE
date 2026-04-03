@@ -3349,8 +3349,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 	  static uint32_t last_spi_update = 0;
 	  static uint8_t spi_timeout_count = 0;
 	  
-	  HAL_StatusTypeDef status =
-			  ANA_ADS_SPI_DMA_Start();
+	  HAL_StatusTypeDef status = ANA_ADS_SPI_DMA_Start();
 	  
 	  if (status == HAL_OK)
 	  {
@@ -3360,31 +3359,30 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 	  else if (status == HAL_BUSY)
 	  {
 		  spi_timeout_count++;
-
-		  // SPI가 50ms 이상 BUSY 상태면 강제 리셋 (400회 * 0.125ms = 50ms)
-		  // CnpTester 캘리브레이션 모드에서 Flash Save(약 45ms) 수행 중 끊김 방지.
-		  if (spi_timeout_count >= 400)
+		  
+		  // SPI가 50ms 이상 BUSY 상태면 강제 리셋 (5회 * 10ms)
+		  if (spi_timeout_count >= 5)
 		  {
 			  // 강력한 하드웨어 리셋
 			  HAL_SPI_DMAStop(&hspi2);
 			  HAL_DMA_Abort(hspi2.hdmarx);
 			  HAL_DMA_Abort(hspi2.hdmatx);
-
+			  
 			  CLEAR_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
 			  __HAL_SPI_DISABLE_IT(&hspi2, SPI_IT_TXE | SPI_IT_RXNE | SPI_IT_ERR);
 			  CLEAR_BIT(hspi2.Instance->CR2, SPI_CR2_RXDMAEN | SPI_CR2_TXDMAEN);
-
+			  
 			  hspi2.State = HAL_SPI_STATE_READY;
 			  hspi2.ErrorCode = HAL_SPI_ERROR_NONE;
 			  hspi2.RxXferCount = 0;
 			  hspi2.TxXferCount = 0;
-
+			  
 			  hspi2.hdmarx->State = HAL_DMA_STATE_READY;
 			  hspi2.hdmatx->State = HAL_DMA_STATE_READY;
-
+			  
 			  SET_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
 			  __HAL_SPI_CLEAR_OVRFLAG(&hspi2);
-
+			  
 			  spi_timeout_count = 0;
 			  last_spi_update = HAL_GetTick();
 			  ANA_ADS_SPI_DMA_Start();
@@ -3402,8 +3400,26 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 		  last_spi_update = HAL_GetTick();
 		  ANA_ADS_SPI_DMA_Start();
 	  }
-
-	  // [수정] 강제 콜백 제거 (SPI 데이터 프레임 엇박자 원인)
+	  
+	  // SPI DMA 완료 콜백이 호출되지 않았을 때 강제 처리
+	  // (DMA가 완료되었지만 RTU 통신 중 인터럽트 비활성화로 콜백이 누락된 경우)
+	  uint32_t now = HAL_GetTick();
+	  if (hspi2.State == HAL_SPI_STATE_BUSY_TX_RX && last_spi_update > 0)
+	  {
+		  // DMA 전송이 시작된 후 5ms 이상 지났으면 강제로 완료 처리
+		  if (now - last_spi_update > 5)
+		  {
+			  // DMA가 실제로 완료되었는지 확인 (RxXferCount가 0이면 완료)
+			  if (hspi2.RxXferCount == 0 && hspi2.TxXferCount == 0)
+			  {
+				  // DMA는 완료되었지만 콜백이 호출되지 않음
+				  // 강제로 콜백 호출하여 데이터 업데이트
+				  hspi2.State = HAL_SPI_STATE_READY;
+				  HAL_SPI_TxRxCpltCallback(&hspi2);
+				  last_spi_update = 0;
+			  }
+		  }
+	  }
   }
   else if(htim->Instance ==TIM7) // 10ms TASK
   {

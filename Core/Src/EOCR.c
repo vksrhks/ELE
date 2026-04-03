@@ -77,10 +77,11 @@ void MotorCheck(void)
 	// [수정 9.2] Stopped 상태뿐만 아니라 Relay_Tripped 상태일 때도 리셋을 수행하여 다음 가동 준비
 	if(preMotorStatus >= Starting && (OSRegister[OS_MOTOR_STATUS].value == Stopped || OSRegister[OS_MOTOR_STATUS].value == Relay_Tripped))
 	{
-
-		//ANA_ADS_INIT();
-		//ANA_ADC_INIT();
-
+		if(*OSRegister[OS_Super].addr != 7805)
+		{
+			ANA_ADS_INIT();
+			ANA_ADC_INIT();
+		}
 		skip_check_cnt = 10; // [수정 7] 리셋 후 대기 시간을 0.5초로 단축 (응답성 확보)
 
 		// [수정 6] 기동/정지 관련 상태 변수 완전 초기화
@@ -353,19 +354,16 @@ void CurrentCheck(void)
 				
 				if (recovery_done_flag == 0)
 				{
-					extern SPI_HandleTypeDef hspi2;
-					// SPI 상태가 정말로 이상할 때만 딱 한 번 실행
-					if (hspi2.State != HAL_SPI_STATE_READY || (hspi2.Instance->SR & SPI_FLAG_BSY))
+					//extern SPI_HandleTypeDef hspi2;
+					//if (hspi2.State != HAL_SPI_STATE_READY || (hspi2.Instance->SR & SPI_FLAG_BSY))
+					if(*OSRegister[OS_Super].addr != 7805)
 					{
-						if(*OSRegister[OS_Super].addr != 7805)
-						{
-							ANA_ADS_INIT();
-							ANA_ADC_INIT();
-						}
-						
-						recovery_done_flag = 1; 
-						skip_check_cnt = 10;    // 리셋 후 0.5초간(50ms * 10) 복구 시도만 중단 (노이즈 방지)
+						ANA_ADS_INIT(); 
+						ANA_ADC_INIT();
 					}
+					recovery_done_flag = 1;
+					skip_check_cnt = 10;    // 리셋 후 0.5초간(50ms * 10) 복구 시도만 중단 (노이즈 방지)
+
 				}
 			}
 		}

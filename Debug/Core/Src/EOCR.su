@@ -1,7 +1,7 @@
 ../Core/Src/EOCR.c:27:6:MotorCheck	16	static
-../Core/Src/EOCR.c:100:6:EFCheck	40	static
-../Core/Src/EOCR.c:221:6:CurrentCheck	64	static
-../Core/Src/EOCR.c:653:6:VoltageCheck	72	static
-../Core/Src/EOCR.c:836:6:powerCheck	64	static
-../Core/Src/EOCR.c:959:6:AlertCheck	4	static
-../Core/Src/EOCR.c:1120:6:inversionCurve	24	static
+../Core/Src/EOCR.c:101:6:EFCheck	40	static
+../Core/Src/EOCR.c:222:6:CurrentCheck	64	static
+../Core/Src/EOCR.c:654:6:VoltageCheck	72	static
+../Core/Src/EOCR.c:837:6:powerCheck	64	static
+../Core/Src/EOCR.c:960:6:AlertCheck	4	static
+../Core/Src/EOCR.c:1121:6:inversionCurve	24	static

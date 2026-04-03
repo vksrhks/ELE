@@ -588,7 +588,6 @@ HAL_StatusTypeDef ANA_ADS_Update() // Put this function into SPI Callback;
 		}
 	}
 
-
 	if(smpIndex < 128 - 1)
 	{
 		smpIndex++;
@@ -790,33 +789,41 @@ void ADS_CalculateHalfRMS_UpdateGain()
 	float temp;
 	uint8_t gainFlag = 0;
 
-	// Half RMS 연산 (유지)
+	//Half RMS: Calculate half Irms of R, S, T, inZ and exZ
 	for(uint8_t ch = inZ; ch <= exZ; ch++)
 	{
 		arm_sqrt_f32(adsCh[ch].SqSum / ADS_HALF_QUARTER_SAMPLE, &temp);
 		adsCh[ch].SqSum = 0;
-
 		Assert_ADS(&temp, 512);
 		adsCh[ch].HalfRMS[hsRmsIndex] = (int16_t)(temp * adsCh[ch].Const) + adsCh[ch].Incpt;
 		Assert_RMS(&adsCh[ch].HalfRMS[hsRmsIndex], adsCh[ch].CutOffMin, adsCh[ch].CutOffMax);
 	}
 
-	//Update Current Gains
+	// [수정 10.2] 이득이 실제로 변경될 때만 명령을 생성하도록 로직 최적화
 	for(uint8_t ch = inZ; ch <= exZ; ch++)
 	{
+		uint8_t nextGain;
 		if (adsCh[ch].RMS[rmsIndex] < adsCh[ch].GainThr)
 		{
-			adsCh[ch].Gain = adsCh[ch].GainIndex;
-			gainFlag = 1;
+			nextGain = adsCh[ch].GainIndex;
 		}
 		else
 		{
-			adsCh[ch].Gain = ADS_GAIN_1;
+			nextGain = ADS_GAIN_1;
+		}
+
+		if (adsCh[ch].Gain != nextGain)
+		{
+			adsCh[ch].Gain = nextGain;
+			gainFlag = 1;
 		}
 	}
 
 	if(gainFlag == 1)
 	{
+		// [수정 12.1] 이득 변경 시에도 공장 Idle 패턴을 먼저 복사한 뒤 필요한 부분만 덮어씀
+		memcpy(spiTxBuffer, ads_idle_tx_buf, sizeof(ads_idle_tx_buf));
+
 		uint16_t data = ADS_OPCODE_WREG | ((uint16_t)ADS_GAIN1_ADDRESS << 7) | 0x02;
 		spiTxBuffer[0] = (uint8_t)(data >> 8);
 		spiTxBuffer[1] = (uint8_t)data;
@@ -828,9 +835,15 @@ void ADS_CalculateHalfRMS_UpdateGain()
 		data = (adsCh[L12].Gain << 12) | (adsCh[L23].Gain << 8) | (adsCh[L31].Gain << 4) | adsCh[exZ].Gain;
 		spiTxBuffer[8] = (uint8_t)(data >> 8);
 		spiTxBuffer[9] = (uint8_t)data;
-
-		hsRmsIndex ^= 0x01;
 	}
+	else
+	{
+		// [수정 12.1] 이득 변경이 없을 때는 공장 Idle 패턴과 100% 동일하게 복구
+		memcpy(spiTxBuffer, ads_idle_tx_buf, sizeof(ads_idle_tx_buf));
+	}
+
+	// [수정 11.1] 이득 변경 여부와 상관없이 매 64샘플마다 인덱스를 반드시 교체해야 함 (절반 측정 방지)
+	hsRmsIndex ^= 0x01;
 }
 
 void Assert_RMS(int16_t* value, int16_t min, int16_t max)
