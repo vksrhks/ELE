@@ -152,7 +152,7 @@ Row_TypeDef rt[] = {
 #else
     {PINFO, " FIRMWARE:v1.1d8", 0x00},
 #endif
-	{PINFO, "    02 APR 2026", 0x00 },
+	{PINFO, "    06 APR 2026", 0x00 },
     {PINFO, " UYeG.CO.KR     ", 0x00},
     {PINFO, " MAC ADDRESS\xDD   ", 0x00},
     {PINFO, "  F469:D53*:****", 0x00},
