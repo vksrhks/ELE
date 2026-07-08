@@ -1,0 +1,567 @@
+﻿diff --git "a/c:\\Users\\USER\\Downloads\\D4_main.c" "b/Core\\Src\\main.c"
+index bab1759..54c6a60 100644
+--- "a/c:\\Users\\USER\\Downloads\\D4_main.c"
++++ "b/Core\\Src\\main.c"
+@@ -28,7 +28,7 @@
+   * EOCR MIN ?⑥긽?곸슜
+   * CUR MOTOR RUN HOUR ?곸슜
+   *
+-  *ELEv1.1c5 update  25 Oct 2020
++  *ELEv1.1c5 update  25 Oct 2020 HAL_ADC_ErrorCallback
+   *ELEv1.1c6
+   *ANALOG UPDATE, 10/12  5EA itROOM
+   *
+@@ -180,13 +180,21 @@
+    *KWH
+    *
+    *
++   *ELEv1.2d2
++   *?⑥긽 ?쇰븣???꾨젰?곸궛 諛??섎え??遺꾩꽍 媛??遺꾩꽍 吏꾪뻾
++   * ??쪧 媛쒖꽑 ?뚭퀬由ъ쬁 異붽?
++   *
++   *ELEv1.2D3
++   *SHOW?붾㈃?먯꽌??RETORE湲곕뒫 異붽?
++   *FAILSFE 湲곕뒫 蹂寃?    *
+    *ELEv1.2d4
+    *FailSafe 踰꾧렇?섏젙
+    *KWH, MWH Display ?섏젙
+    *
+    *
+-   *
++   *ELEv1.2E1
++   *PT諛곗쑉 異붽?
+   ******************************************************************************
+   */
+ /* USER CODE END Header */
+@@ -278,12 +286,13 @@ static void MX_TIM4_Init(void);
+ static void MX_TIM5_Init(void);
+ static void MX_TIM8_Init(void);
+ static void MX_UART8_Init(void);
+-static void MX_USART2_UART_Init(void);
++void MX_USART2_UART_Init(void);
+ static void MX_TIM2_Init(void);
+ static void MX_ADC1_Init(void);
+ static void MX_TIM7_Init(void);
+ static void MX_RTC_Init(void);
+ static void MX_ADC2_Init(void);
++static void MX_IWDG_Init(void);
+ static void MX_TIM10_Init(void);
+ static void MX_TIM3_Init(void);
+ static void MX_TIM6_Init(void);
+@@ -317,6 +326,7 @@ extern uint8_t invFlag;
+ uint8_t sntpFlag = 0;
+ extern uint8_t acceptFlag;
+ extern uint8_t ethlinkFlag;
++uint32_t rtu_tx_start_tick = 0; 
+ /*Flag END*/
+ 
+ 
+@@ -360,7 +370,7 @@ uint8_t bkflag = 0;
+ uint16_t cur_kwh_addr = 0;
+ 
+ /**PT100*/
+-
++uint8_t testFlag = 0;
+ //                                      22.43662077	175.3947806	-107.0590803
+ //#define PT100_A			       	 	15.2293562F 142.768399F -107.992589F
+ 
+@@ -972,6 +982,64 @@ void DISP_Restore()
+ 	DISP_FailSafe();
+ 	// Weak Function for Trip Restore
+ }
++
++void DISP_Test_9798()
++{
++    if(OSRegister[OS_MOTOR_STATUS].value == Stopped)
++    {
++		if(testFlag == 1)
++		{
++			testFlag = 0;
++			HAL_GPIO_WritePin(RLY2C_GPIO_Port, RLY2C_Pin, GPIO_PIN_RESET);
++		}
++		else
++		{
++			testFlag = 1;
++			HAL_GPIO_WritePin(RLY2C_GPIO_Port, RLY2C_Pin, GPIO_PIN_SET);
++		}
++    }
++}
++
++void DISP_Test_5758()
++{
++    if(OSRegister[OS_MOTOR_STATUS].value == Stopped)
++    {
++		if(testFlag == 1)
++		{
++			testFlag = 0;
++			HAL_GPIO_WritePin(GPIOC,RLY1A_1_Pin, GPIO_PIN_RESET);
++		}
++		else
++		{
++			testFlag = 1;
++			HAL_GPIO_WritePin(GPIOC,RLY1A_1_Pin, GPIO_PIN_SET);
++		}
++    }
++}
++
++void DISP_Test_0708()
++{
++
++
++    if(OSRegister[OS_MOTOR_STATUS].value == Stopped)
++    {
++		if(testFlag == 1)
++		{
++			testFlag = 0;
++			HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_RESET);
++		}
++		else
++		{
++			testFlag = 1;
++			HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_SET);
++		}
++    }
++
++}
++
++
++
++
+ void DISP_Event_Return()
+ {
+ 	Register_Write();
+@@ -1213,6 +1281,7 @@ int main(void)
+   MX_TIM10_Init();
+   MX_TIM3_Init();
+   MX_TIM6_Init();
++  MX_IWDG_Init();
+   /* USER CODE BEGIN 2 */
+ 
+   ELE_Init();
+@@ -1239,12 +1308,78 @@ int main(void)
+ 	}
+ 	else
+ 	{
+-	  if( modbusDataFlag == 0)
++	  // [?섏젙] 由щ????녿뒗 媛뺣젰???듭떊 蹂듦뎄: USART2 ?섎뱶?⑥뼱 紐⑤뱢 媛뺤젣 由ъ뀑
++	  static uint32_t de_high_start_tick = 0;
++	  uint8_t hardware_error = 0;
++
++	  // 1. ?섎뱶?⑥뼱 怨좎갑 諛??먮윭 媛먯떆
++	  // A. DE ? 怨좎갑 (0.5珥??댁긽 ?먯쑀)
++	  if (HAL_GPIO_ReadPin(DE_485_GPIO_Port, DE_485_Pin) == GPIO_PIN_SET)
++	  {
++		  if (de_high_start_tick == 0) de_high_start_tick = HAL_GetTick();
++		  if (HAL_GetTick() - de_high_start_tick > 500) hardware_error = 1;
++	  }
++	  else de_high_start_tick = 0;
++
++	  // B. UART ?먮윭 ?뚮옒洹?媛먯떆
++	  if (__HAL_UART_GET_FLAG(&huart2, UART_FLAG_ORE) || __HAL_UART_GET_FLAG(&huart2, UART_FLAG_NE) || 
++          __HAL_UART_GET_FLAG(&huart2, UART_FLAG_FE) || __HAL_UART_GET_FLAG(&huart2, UART_FLAG_PE))
++	  {
++		  hardware_error = 1;
++	  }
++
++	  // 2. ?먮윭 諛쒖깮 ??'?섎뱶?⑥뼱 媛뺤젣 由ъ뀑' ?ㅽ뻾 (由щ????놁쓬)
++	  if (hardware_error)
++	  {
++		  de_high_start_tick = 0;
++		  HAL_GPIO_WritePin(DE_485_GPIO_Port, DE_485_Pin, GPIO_PIN_RESET); // 利됱떆 踰꾩뒪 ?먯쑀 ?댁젣
++		  
++		  eMBDisable(); // Modbus 以묒?
++		  
++		  // [?듭떖] USART2 ?섎뱶?⑥뼱 ?먯껜瑜?臾쇰━?곸쑝濡?由ъ뀑 (RCC ?쒖뼱)
++		  __HAL_RCC_USART2_FORCE_RESET();
++		  HAL_Delay(10); // 由ъ뀑 ?덉젙???쒓컙
++		  __HAL_RCC_USART2_RELEASE_RESET();
++		  
++		  // ?먮윭 ?뚮옒洹?泥?냼 諛??ъ꽕??+		  __HAL_UART_CLEAR_IT(&huart2, UART_CLEAR_OREF | UART_CLEAR_NEF | UART_CLEAR_FEF | UART_CLEAR_PEF);
++		  HAL_UART_DeInit(&huart2);
++		  MX_USART2_UART_Init();
++		  __HAL_UART_ENABLE_IT(&huart2, UART_IT_RXNE);
++		  
++		  eMBEnable(); // Modbus ?ъ떆??+	  }
++	  
++	  // 3. ?쇰━??怨좎갑 媛먯떆 (10珥덇컙 臾댁쓳????媛踰쇱슫 珥덇린??
++	  static uint32_t last_mb_ok_tick = 0;
++	  uint32_t now = HAL_GetTick();
++	  
++	  if (modbusDataFlag != 0) {
++		  last_mb_ok_tick = now;
++	  }
++	  if (last_mb_ok_tick == 0) last_mb_ok_tick = now;
++
++	  if (now > 30000 && (now - last_mb_ok_tick > 10000))
++	  {
++		  HAL_GPIO_WritePin(DE_485_GPIO_Port, DE_485_Pin, GPIO_PIN_RESET);
++		  eMBDisable();
++		  HAL_UART_DeInit(&huart2);
++		  MX_USART2_UART_Init();
++		  __HAL_UART_ENABLE_IT(&huart2, UART_IT_RXNE);
++		  eMBEnable();
++		  last_mb_ok_tick = now;
++	  }
++
++	  // 4. Modbus RTU Poll 泥섎━
++	  static uint32_t last_rtu_poll = 0;
++	  if(now - last_rtu_poll >= 2 && modbusDataFlag == 0)
+ 	  {
+ 		  eMBPoll();
++		  last_rtu_poll = now;
+ 	  }
+ 	}
+ 	lwipWatchDog = 0;
++	IWDG->KR = 0xAAAA;
+ 	//HAL_Delay(1);
+   }
+   /* USER CODE END 3 */
+@@ -1270,9 +1405,10 @@ void SystemClock_Config(void)
+   __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
+   /** Initializes the CPU, AHB and APB busses clocks
+   */
+-  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE|RCC_OSCILLATORTYPE_LSE;
++  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE|RCC_OSCILLATORTYPE_LSE|RCC_OSCILLATORTYPE_LSI;
+   RCC_OscInitStruct.HSEState = RCC_HSE_ON;
+   RCC_OscInitStruct.LSEState = RCC_LSE_ON;
++  RCC_OscInitStruct.LSIState = RCC_LSI_ON;
+   RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
+   RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
+   RCC_OscInitStruct.PLL.PLLM = 8;
+@@ -1363,7 +1499,7 @@ static void MX_ADC1_Init(void)
+   */
+   sConfig.Channel = ADC_CHANNEL_VREFINT;
+   sConfig.Rank = ADC_REGULAR_RANK_1;
+-  sConfig.SamplingTime = ADC_SAMPLETIME_28CYCLES;
++  sConfig.SamplingTime = ADC_SAMPLETIME_480CYCLES;
+   if (HAL_ADC_ConfigChannel(&hadc1, &sConfig) != HAL_OK)
+   {
+     Error_Handler();
+@@ -1371,6 +1507,7 @@ static void MX_ADC1_Init(void)
+   /** Configure for the selected ADC regular channel its corresponding rank in the sequencer and its sample time.
+   */
+   sConfig.Rank = ADC_REGULAR_RANK_2;
++  sConfig.SamplingTime = ADC_SAMPLETIME_480CYCLES;
+   if (HAL_ADC_ConfigChannel(&hadc1, &sConfig) != HAL_OK)
+   {
+     Error_Handler();
+@@ -1378,6 +1515,7 @@ static void MX_ADC1_Init(void)
+   /** Configure for the selected ADC regular channel its corresponding rank in the sequencer and its sample time.
+   */
+   sConfig.Rank = ADC_REGULAR_RANK_3;
++  sConfig.SamplingTime = ADC_SAMPLETIME_480CYCLES;
+   if (HAL_ADC_ConfigChannel(&hadc1, &sConfig) != HAL_OK)
+   {
+     Error_Handler();
+@@ -1425,7 +1563,7 @@ static void MX_ADC2_Init(void)
+   */
+   sConfig.Channel = ADC_CHANNEL_3;
+   sConfig.Rank = ADC_REGULAR_RANK_1;
+-  sConfig.SamplingTime = ADC_SAMPLETIME_15CYCLES;
++  sConfig.SamplingTime = ADC_SAMPLETIME_56CYCLES;
+   if (HAL_ADC_ConfigChannel(&hadc2, &sConfig) != HAL_OK)
+   {
+     Error_Handler();
+@@ -1434,6 +1572,7 @@ static void MX_ADC2_Init(void)
+   */
+   sConfig.Channel = ADC_CHANNEL_4;
+   sConfig.Rank = ADC_REGULAR_RANK_2;
++  sConfig.SamplingTime = ADC_SAMPLETIME_56CYCLES;
+   if (HAL_ADC_ConfigChannel(&hadc2, &sConfig) != HAL_OK)
+   {
+     Error_Handler();
+@@ -1442,6 +1581,7 @@ static void MX_ADC2_Init(void)
+   */
+   sConfig.Channel = ADC_CHANNEL_6;
+   sConfig.Rank = ADC_REGULAR_RANK_3;
++  sConfig.SamplingTime = ADC_SAMPLETIME_56CYCLES;
+   if (HAL_ADC_ConfigChannel(&hadc2, &sConfig) != HAL_OK)
+   {
+     Error_Handler();
+@@ -1903,6 +2043,32 @@ static void MX_TIM6_Init(void)
+ 
+ }
+ 
++/**
++  * @brief IWDG Initialization Function
++  * @param None
++  * @retval None
++  */
++static void MX_IWDG_Init(void)
++{
++
++  /* USER CODE BEGIN IWDG_Init 0 */
++
++  /* USER CODE END IWDG_Init 0 */
++
++  /* USER CODE BEGIN IWDG_Init 1 */
++
++  /* USER CODE END IWDG_Init 1 */
++  IWDG->KR = 0x5555;   // Enable access to PR and RLR registers
++  IWDG->PR = 0x06;     // Prescaler: 256 (32kHz / 256 = 125Hz)
++  IWDG->RLR = 625;     // Reload: 625 (625 / 125Hz = 5 seconds)
++  IWDG->KR = 0xAAAA;   // Refresh
++  IWDG->KR = 0xCCCC;   // Start IWDG
++  /* USER CODE BEGIN IWDG_Init 2 */
++
++  /* USER CODE END IWDG_Init 2 */
++
++}
++
+ /**
+   * @brief TIM7 Initialization Function
+   * @param None
+@@ -2091,7 +2257,7 @@ static void MX_UART8_Init(void)
+   * @param None
+   * @retval None
+   */
+-static void MX_USART2_UART_Init(void)
++void MX_USART2_UART_Init(void)
+ {
+ 
+   /* USER CODE BEGIN USART2_Init 0 */
+@@ -2460,6 +2626,34 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef* hadc)
+ 
+ }
+ 
++void HAL_ADC_ErrorCallback(ADC_HandleTypeDef* hadc)
++{
++	if(hadc->Instance == ADC1 || hadc->Instance == ADC2)
++	{
++		HAL_ADC_Stop_DMA(hadc);
++	}
++}
++
++void HAL_SPI_ErrorCallback(SPI_HandleTypeDef *hspi)
++{
++	if(hspi->Instance == SPI2)
++	{
++		HAL_SPI_DMAStop(hspi);
++
++		// [?섏젙 2] ?먮윭 諛쒖깮 ??蹂댄샇 濡쒖쭅 蹂??媛뺤젣 珥덇린??(LED 怨좎갑 諛⑹?)
++		extern uint8_t invFlag;
++		invFlag = 0;
++		for(int i=0; i<30; i++) {
++			extern protect_buffer protectBuf[];
++			protectBuf[i].Duration = 0;
++		}
++
++		hspi->State = HAL_SPI_STATE_READY;
++		hspi->ErrorCode = HAL_SPI_ERROR_NONE;
++		__HAL_SPI_CLEAR_OVRFLAG(hspi);
++	}
++}
++
+ void ELE_RUN_Check(void)
+ {
+ 	static uint16_t ELEcnt = 0;
+@@ -2521,77 +2715,79 @@ void Relay_Operation(void)
+ {
+ 	static uint8_t ARMcnt = 0;
+ 
+-	if(OSRegister[OS_RLY_PRTOECT].value >= ERR)
++	if(testFlag == 0)
+ 	{
+-		HAL_GPIO_WritePin(RLY2C_GPIO_Port, RLY2C_Pin, GPIO_PIN_SET);
+-	}
+-	else
+-	{
+-		HAL_GPIO_WritePin(RLY2C_GPIO_Port, RLY2C_Pin, GPIO_PIN_RESET);
+-    }
++		if(OSRegister[OS_RLY_PRTOECT].value >= ERR)
++		{
++			HAL_GPIO_WritePin(RLY2C_GPIO_Port, RLY2C_Pin, GPIO_PIN_SET);
++		}
++		else
++		{
++			HAL_GPIO_WritePin(RLY2C_GPIO_Port, RLY2C_Pin, GPIO_PIN_RESET);
++		}
+ 
+-	if(*OSRegister[OS_ALR_STATUS].addr > 0)
+-	{
+-		if(OSRegister[OS_RLY_ARM].value >= ERR)
++		if(*OSRegister[OS_ALR_STATUS].addr > 0)
+ 		{
+-			if(*OSRegister[OS_ALR_MODE].addr == 0)
+-			{
+-				HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_SET);
+-			}
+-			else if(*OSRegister[OS_ALR_MODE].addr == 1)
++			if(OSRegister[OS_RLY_ARM].value >= ERR)
+ 			{
+-				HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_RESET);
++				if(*OSRegister[OS_ALR_MODE].addr == 0)
++				{
++					HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_SET);
++				}
++				else if(*OSRegister[OS_ALR_MODE].addr == 1)
++				{
++					HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_RESET);
++				}
++				else
++				{
++					if(ARMcnt >200)
++					{
++						HAL_GPIO_TogglePin(GPIOC, RLY1A_0_Pin);
++						ARMcnt = 0;
++					}
++					else
++					{
++						ARMcnt ++;
++					}
++				}
+ 			}
+ 			else
+ 			{
+-				if(ARMcnt >200)
++				if(*OSRegister[OS_ALR_MODE].addr == 1)
+ 				{
+-					HAL_GPIO_TogglePin(GPIOC, RLY1A_0_Pin);
+-					ARMcnt = 0;
++					HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_SET);
+ 				}
+ 				else
+ 				{
+-					ARMcnt ++;
++					HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_RESET);
+ 				}
+ 			}
+ 		}
+ 		else
+ 		{
+-			if(*OSRegister[OS_ALR_MODE].addr == 1)
+-			{
+-				HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_SET);
+-			}
+-			else
+-			{
+-				HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_RESET);
+-			}
++			HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_RESET);
+ 		}
+-	}
+-	else
+-	{
+-		HAL_GPIO_WritePin(GPIOC,RLY1A_0_Pin , GPIO_PIN_RESET);
+-	}
+ 
+-	if(OSRegister[OS_RLY_Z].value >= ERR)
+-	{
+-		HAL_GPIO_WritePin(GPIOC,RLY1A_1_Pin, GPIO_PIN_SET);
+-	}
+-	else HAL_GPIO_WritePin(GPIOC,RLY1A_1_Pin, GPIO_PIN_RESET);
++		if(OSRegister[OS_RLY_Z].value >= ERR)
++		{
++			HAL_GPIO_WritePin(GPIOC,RLY1A_1_Pin, GPIO_PIN_SET);
++		}
++		else HAL_GPIO_WritePin(GPIOC,RLY1A_1_Pin, GPIO_PIN_RESET);
+ 
+ 
+ 
+-	if(OSRegister[OS_RLY_LOGIC0].value >= ERR)
+-	{
+-		HAL_GPIO_WritePin(GPIOE,RLY1C_0_Pin, GPIO_PIN_SET);
+-	}
+-	else HAL_GPIO_WritePin(GPIOE,RLY1C_0_Pin, GPIO_PIN_RESET);
++		if(OSRegister[OS_RLY_LOGIC0].value >= ERR)
++		{
++			HAL_GPIO_WritePin(GPIOE,RLY1C_0_Pin, GPIO_PIN_SET);
++		}
++		else HAL_GPIO_WritePin(GPIOE,RLY1C_0_Pin, GPIO_PIN_RESET);
+ 
+-	if(OSRegister[OS_RLY_LOGIC1].value >= ERR)
+-	{
+-		HAL_GPIO_WritePin(GPIOE,RLY1C_1_Pin, GPIO_PIN_SET);
++		if(OSRegister[OS_RLY_LOGIC1].value >= ERR)
++		{
++			HAL_GPIO_WritePin(GPIOE,RLY1C_1_Pin, GPIO_PIN_SET);
++		}
++		else HAL_GPIO_WritePin(GPIOE,RLY1C_1_Pin, GPIO_PIN_RESET);
+ 	}
+-	else HAL_GPIO_WritePin(GPIOE,RLY1C_1_Pin, GPIO_PIN_RESET);
+-
+ 
+ }
+ 
+@@ -3150,7 +3346,80 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
+   static uint16_t cnt100ms = 0;
+   if (htim->Instance ==TIM8)
+   {
+-	  ANA_ADS_SPI_DMA_Start();
++	  static uint32_t last_spi_update = 0;
++	  static uint8_t spi_timeout_count = 0;
++	  
++	  HAL_StatusTypeDef status = ANA_ADS_SPI_DMA_Start();
++	  
++	  if (status == HAL_OK)
++	  {
++		  spi_timeout_count = 0;
++		  last_spi_update = HAL_GetTick();
++	  }
++	  else if (status == HAL_BUSY)
++	  {
++		  spi_timeout_count++;
++		  
++		  // SPI媛 50ms ?댁긽 BUSY ?곹깭硫?媛뺤젣 由ъ뀑 (??대㉧媛 130us 留덈떎 ?ㅽ뻾?섎?濡?50ms / 0.13ms = ??384??
++		  if (spi_timeout_count >= 384)
++		  {
++			  // 媛뺣젰???섎뱶?⑥뼱 由ъ뀑
++			  HAL_SPI_DMAStop(&hspi2);
++			  HAL_DMA_Abort(hspi2.hdmarx);
++			  HAL_DMA_Abort(hspi2.hdmatx);
++			  
++			  CLEAR_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
++			  __HAL_SPI_DISABLE_IT(&hspi2, SPI_IT_TXE | SPI_IT_RXNE | SPI_IT_ERR);
++			  CLEAR_BIT(hspi2.Instance->CR2, SPI_CR2_RXDMAEN | SPI_CR2_TXDMAEN);
++			  
++			  hspi2.State = HAL_SPI_STATE_READY;
++			  hspi2.ErrorCode = HAL_SPI_ERROR_NONE;
++			  hspi2.RxXferCount = 0;
++			  hspi2.TxXferCount = 0;
++			  
++			  hspi2.hdmarx->State = HAL_DMA_STATE_READY;
++			  hspi2.hdmatx->State = HAL_DMA_STATE_READY;
++			  
++			  SET_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
++			  __HAL_SPI_CLEAR_OVRFLAG(&hspi2);
++			  
++			  spi_timeout_count = 0;
++			  last_spi_update = HAL_GetTick();
++			  ANA_ADS_SPI_DMA_Start();
++		  }
++	  }
++	  else
++	  {
++		  // HAL_ERROR ???ㅻⅨ ?먮윭
++		  HAL_SPI_DMAStop(&hspi2);
++		  CLEAR_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
++		  SET_BIT(hspi2.Instance->CR1, SPI_CR1_SPE);
++		  __HAL_SPI_CLEAR_OVRFLAG(&hspi2);
++		  hspi2.State = HAL_SPI_STATE_READY;
++		  hspi2.ErrorCode = HAL_SPI_ERROR_NONE;
++		  last_spi_update = HAL_GetTick();
++		  ANA_ADS_SPI_DMA_Start();
++	  }
++	  
++	  // SPI DMA ?꾨즺 肄쒕갚???몄텧?섏? ?딆븯????媛뺤젣 泥섎━
++	  // (DMA媛 ?꾨즺?섏뿀吏留?RTU ?듭떊 以??명꽣?쏀듃 鍮꾪솢?깊솕濡?肄쒕갚???꾨씫??寃쎌슦)
++	  uint32_t now = HAL_GetTick();
++	  if (hspi2.State == HAL_SPI_STATE_BUSY_TX_RX && last_spi_update > 0)
++	  {
++		  // DMA ?꾩넚???쒖옉????5ms ?댁긽 吏?ъ쑝硫?媛뺤젣濡??꾨즺 泥섎━
++		  if (now - last_spi_update > 5)
++		  {
++			  // DMA媛 ?ㅼ젣濡??꾨즺?섏뿀?붿? ?뺤씤 (RxXferCount媛 0?대㈃ ?꾨즺)
++			  if (hspi2.RxXferCount == 0 && hspi2.TxXferCount == 0)
++			  {
++				  // DMA???꾨즺?섏뿀吏留?肄쒕갚???몄텧?섏? ?딆쓬
++				  // 媛뺤젣濡?肄쒕갚 ?몄텧?섏뿬 ?곗씠???낅뜲?댄듃
++				  hspi2.State = HAL_SPI_STATE_READY;
++				  HAL_SPI_TxRxCpltCallback(&hspi2);
++				  last_spi_update = 0;
++			  }
++		  }
++	  }
+   }
+   else if(htim->Instance ==TIM7) // 10ms TASK
+   {

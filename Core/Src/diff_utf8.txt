@@ -1,0 +1,425 @@
+﻿파일을 비교합니다: C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c - D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+
+TIM_HandleTypeDef *htimADS = &htim8;//connect handler to pointer
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+
+
+TIM_HandleTypeDef *htimADS = &htim8;//connect handler to pointer
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+
+uint8_t smpIndex;   // sampling index 0 to 255 //init ADS_DET_CNT - 1
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+
+// [?섏젙 12.1] 怨듭옣 珥덇린 SPI TX 踰꾪띁 ?⑦꽩???곸닔濡?蹂닿? (Idle 湲곗? ?먮낯)
+static const uint8_t ads_idle_tx_buf[48] = {
+        0, 0, 0, 0,
+        0x0C, 0x00, 0, 0, 0x00, 0x00, 0, 0, 0x00, 0x00, 0, 0, 0x80, 0x00, 0, 0, 0x00, 0x00, 0, 0, //Register 04h to 07h
+        0x0C, 0x00, 0, 0, 0x00, 0x00, 0, 0, 0x00, 0x00, 0, 0, 0x80, 0x00, 0, 0, 0x00, 0x00, 0, 0,
+        0x0C, 0x00, 0, 0}; //Register 08h to 0Ch
+
+uint8_t smpIndex;   // sampling index 0 to 255 //init ADS_DET_CNT - 1
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+//uint8_t spiTxBuffer[40] = {0, };
+uint8_t spiTxBuffer[48] = {1,1,0,0,
+                0x0C,0x00,0,0,0x00,0x00,0,0,0x00,0x00,0,0,0x80,0x00,0,0,0x00,0x00,0,0, //Register 04h to 07h
+                0x0C,0x00,0,0,0x00,0x00,0,0,0x00,0x00,0,0,0x80,0x00,0,0,0x00,0x00,0,0,
+                0x0C,0x00,0,0}; //Register 08h to 0Ch
+uint8_t spiRxBuffer[48];
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+//uint8_t spiTxBuffer[40] = {0, };
+uint8_t spiTxBuffer[48] = {
+        0, 0, 0, 0,
+        0x0C, 0x00, 0, 0, 0x00, 0x00, 0, 0, 0x00, 0x00, 0, 0, 0x80, 0x00, 0, 0, 0x00, 0x00, 0, 0, //Register 04h to 07h
+        0x0C, 0x00, 0, 0, 0x00, 0x00, 0, 0, 0x00, 0x00, 0, 0, 0x80, 0x00, 0, 0, 0x00, 0x00, 0, 0,
+        0x0C, 0x00, 0, 0}; //Register 08h to 0Ch
+uint8_t spiRxBuffer[48];
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+                adsCh[v].CutOffMin = (int16_t)(40.0F * adsCh[v].Unit); // V * Unit
+                adsCh[v].CutOffMax = (int16_t)(999.9F * adsCh[v].Unit); // V * Unit
+
+                adsCh[v].GainThr = (int16_t)(999.9F * adsCh[v].Unit); // V * Unit
+                adsCh[v].GainIndex = ADS_GAIN_1;
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+                adsCh[v].CutOffMin = (int16_t)(40.0F * adsCh[v].Unit); // V * Unit
+                adsCh[v].CutOffMax = (int16_t)(30000.0F * adsCh[v].Unit); // V * Unit
+
+                adsCh[v].GainThr = (int16_t)(30000.0F * adsCh[v].Unit); // V * Unit
+                adsCh[v].GainIndex = ADS_GAIN_1;
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+                adsCh[z].GainIndex = ADS_GAIN_16;
+                adsCh[z].Gain = ADS_GAIN_1;
+        }
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+                adsCh[z].GainIndex = ADS_GAIN_16;
+                adsCh[z].Gain = adsCh[z].GainIndex; // [?섏젙 10.1] 珥덇린 ?뚰봽?몄썾???대뱷???섎뱶?⑥뼱(GAIN_16)? 
+?쇱튂?쒗궡
+        }
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+
+void ANA_ADS_INIT(void)
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+
+// [?섏젙 5.5] 痢≪젙 ?곗씠?곕쭔 遺遺??뚭굅 (?곸닔/?ㅼ젙媛?蹂댁〈)
+void ANA_DataReset(void)
+{
+        for(int i=0; i<8; i++) {
+                adsCh[i].Raw = 0;
+                adsCh[i].SqSum = 0;
+                for(int j=0; j<6; j++) adsCh[i].RMS[j] = 0;
+                adsCh[i].HalfRMS[0] = 0;
+                adsCh[i].HalfRMS[1] = 0;
+                adsCh[i].Max = 0;
+                adsCh[i].Min = 0;
+        }
+        smpIndex = 0;
+        rmsIndex = 0;
+}
+
+uint8_t ads_reset_busy = 0; // ADS 珥덇린??以?濡쒖쭅 諛⑺빐 湲덉????뚮옒洹
+
+void ANA_ADS_INIT(void)
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+{
+        ADS_MCLK_Update();
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+{
+        HAL_TIM_Base_Stop_IT(htimADS); // TIM8 ?명꽣?쏀듃 以묒? (?곗씠???좎엯 李⑤떒)
+        HAL_SPI_DMAStop(hspix);        // SPI DMA 以묒?
+
+        // [?섏젙 5.5] SPI ?섎뱶?⑥뼱 ?덉??ㅽ꽣 媛뺤젣 由ъ뀑 諛??곹깭 ?뺥솕
+        __HAL_SPI_DISABLE(hspix);
+        CLEAR_BIT(hspix->Instance->CR1, SPI_CR1_SPE);
+        HAL_Delay(10);
+        SET_BIT(hspix->Instance->CR1, SPI_CR1_SPE);
+        __HAL_SPI_ENABLE(hspix);
+
+        __HAL_SPI_CLEAR_OVRFLAG(hspix);
+        hspix->State = HAL_SPI_STATE_READY;
+        hspix->ErrorCode = HAL_SPI_ERROR_NONE;
+
+        // 珥덇린?????곗씠???꾩쟾 ?뚭굅
+        ANA_DataReset(); 
+
+        ads_reset_busy = 1; // 珥덇린???쒖옉
+
+        ADS_MCLK_Update();
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+
+        HAL_GPIO_WritePin(ADS_NRST_GPIO_Port, ADS_NRST_Pin, GPIO_PIN_SET);
+        HAL_Delay(1);
+        HAL_GPIO_WritePin(ADS_NRST_GPIO_Port, ADS_NRST_Pin, GPIO_PIN_RESET);
+        HAL_Delay(10);
+        HAL_GPIO_WritePin(ADS_NRST_GPIO_Port, ADS_NRST_Pin, GPIO_PIN_SET);
+        HAL_Delay(10);
+
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+
+        HAL_Delay(100); // ?대윮 ?덉젙???쒓컙 ????뺣?
+
+        HAL_GPIO_WritePin(ADS_NRST_GPIO_Port, ADS_NRST_Pin, GPIO_PIN_SET);
+        HAL_Delay(20);
+        HAL_GPIO_WritePin(ADS_NRST_GPIO_Port, ADS_NRST_Pin, GPIO_PIN_RESET);
+        HAL_Delay(50); // 由ъ뀑 ?꾩뒪 ?좎? ?쒓컙 ?뺣?
+        HAL_GPIO_WritePin(ADS_NRST_GPIO_Port, ADS_NRST_Pin, GPIO_PIN_SET);
+        HAL_Delay(100); // 移??대? 珥덇린???湲??쒓컙 ?뺣?
+
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+
+    HAL_TIM_Base_Start_IT(htimADS);
+}
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+
+        HAL_TIM_Base_Start_IT(htimADS);
+
+        ads_reset_busy = 0; // 珥덇린???꾨즺
+}
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+                {
+                        int8_t dirIndex[3];
+                        for(uint8_t i = 0; i < 3; i++)
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+                {
+                        int8_t dirIndex[6];
+                        for(uint8_t i = 0; i < 3; i++)
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+{
+        for(uint8_t i = T; i <= R; i++)
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+{
+        float PT_Value = 1.0f;
+
+    if (*OSRegister[OS_PT_OnOff].addr > 0)
+    {
+        uint16_t numer = *OSRegister[OS_PT_2nd_Numer].addr;
+        uint16_t denom = *OSRegister[OS_PT_2nd_Denom].addr;
+
+        if (denom != 0)
+        {
+            // ?ъ슜?먭? 留먰븳 ?濡?Numer / Denom ??PT 諛곗쑉
+            PT_Value = (float)denom/ (float)numer;
+        }
+        else
+        {
+            // 0 ?섎늻湲?諛⑹?: 洹몃깷 1.0 ?쇰줈 ?
+            PT_Value = 1.0f;
+        }
+    }
+
+
+
+        for(uint8_t i = T; i <= R; i++)
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+
+        for(uint8_t v = L31; v <= L12; v++)
+        {
+                adsCh[v].Const = ADS_V_Constant_A * adsCh[v].Unit / (1 << adsCh[v].Gain) * adsCh[v].Slope / CAL_SLOPE_SCALE;
+        }
+
+        for(uint8_t z = inZ; z <= exZ; z = z + 4)
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+
+//      for(uint8_t v = L31; v <= L12; v++)
+//      {
+//              adsCh[v].Const = ADS_V_Constant_A * adsCh[v].Unit / (1 << adsCh[v].Gain) * adsCh[v].Slope / CAL_SLOPE_SCALE;
+//      }
+    for (uint8_t v = L31; v <= L12; v++)
+    {
+        adsCh[v].Const = ADS_V_Constant_A
+                       * PT_Value
+                       * adsCh[v].Unit
+                       / (1 << adsCh[v].Gain)
+                       * adsCh[v].Slope / CAL_SLOPE_SCALE;
+    }
+        for(uint8_t z = inZ; z <= exZ; z = z + 4)
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+                adsCh[ch].RMS[rmsIndex] = (int16_t)(((uint16_t)adsCh[ch].HalfRMS[0] + adsCh[ch].HalfRMS[1] + 1) / 2);
+        }
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+                adsCh[ch].RMS[rmsIndex] = (int16_t)(((uint16_t)adsCh[ch].HalfRMS[0] + adsCh[ch].HalfRMS[1] + 1) / 2);
+                Assert_RMS(&adsCh[ch].RMS[rmsIndex], adsCh[ch].CutOffMin, adsCh[ch].CutOffMax);
+        }
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+                Assert_ADS(&temp, 512);
+                adsCh[ch].HalfRMS[hsRmsIndex] = (int16_t)(temp * adsCh[ch].Const) + adsCh[ch].Incpt;
+                Assert_RMS(&adsCh[ch].HalfRMS[hsRmsIndex], adsCh[ch].CutOffMin, adsCh[ch].CutOffMax);
+        }
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+                Assert_ADS(&temp, 512);
+                int32_t halfVal = (int32_t)(temp * adsCh[ch].Const) + adsCh[ch].Incpt;
+                if (halfVal < 0) halfVal = 0; // Prevent negative values from distorting uint16_t cast later
+                adsCh[ch].HalfRMS[hsRmsIndex] = (int16_t)halfVal;
+                // Assert_RMS is now applied after final averaging to prevent 50% clipping at low currents
+        }
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+
+        //Update Current Gains
+        for(uint8_t ch = inZ; ch <= exZ; ch++)
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+
+        // [?섏젙 10.2] ?대뱷???ㅼ젣濡?蹂寃쎈맆 ?뚮쭔 紐낅졊???앹꽦?섎룄濡?濡쒖쭅 理쒖쟻?
+        for(uint8_t ch = inZ; ch <= exZ; ch++)
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+        {
+                if (adsCh[ch].RMS[rmsIndex] < adsCh[ch].GainThr)
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+        {
+                uint8_t nextGain;
+                if (adsCh[ch].RMS[rmsIndex] < adsCh[ch].GainThr)
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+                {
+                        adsCh[ch].Gain = adsCh[ch].GainIndex;
+                        gainFlag = 1;
+                }
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+                {
+                        nextGain = adsCh[ch].GainIndex;
+                }
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+                {
+                        adsCh[ch].Gain = ADS_GAIN_1;
+                }
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+                {
+                        nextGain = ADS_GAIN_1;
+                }
+
+                if (adsCh[ch].Gain != nextGain)
+                {
+                        adsCh[ch].Gain = nextGain;
+                        gainFlag = 1;
+                }
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+        {
+                uint16_t data = ADS_OPCODE_WREG | ((uint16_t)ADS_GAIN1_ADDRESS << 7) | 0x02;
+                spiTxBuffer[0] = (uint8_t)(data >> 8);
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+        {
+                // [?섏젙 12.1] ?대뱷 蹂寃??쒖뿉??怨듭옣 Idle ?⑦꽩??癒쇱? 蹂듭궗?????꾩슂??遺遺꾨쭔 ??뼱
+?
+                memcpy(spiTxBuffer, ads_idle_tx_buf, sizeof(ads_idle_tx_buf));
+
+                uint16_t data = ADS_OPCODE_WREG | ((uint16_t)ADS_GAIN1_ADDRESS << 7) | 0x01; // Write 2 registers (GAIN1 & GAIN
+2)
+                spiTxBuffer[0] = (uint8_t)(data >> 8);
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+                spiTxBuffer[9] = (uint8_t)data;
+
+                hsRmsIndex ^= 0x01;
+        }
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+                spiTxBuffer[9] = (uint8_t)data;
+        }
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+        {
+//              uint16_t data = ADS_OPCODE_WREG | ((uint16_t)ADS_CH5_CFG_ADDRESS << 7) | 0x0B;
+//              spiTxBuffer[0] = (uint8_t)(data >> 8);
+//              spiTxBuffer[1] = (uint8_t)data;
+//              spiTxBuffer[4] = 0x04;
+//              spiTxBuffer[5] = 0x00;
+//              spiTxBuffer[8] = 0x00;
+//              spiTxBuffer[9] = 0x00;
+        }
+}
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+        {
+                // [?섏젙 12.1] ?대뱷 蹂寃쎌씠 ?놁쓣 ?뚮뒗 怨듭옣 Idle ?⑦꽩怨?100% ?숈씪?섍쾶 蹂듦뎄
+                memcpy(spiTxBuffer, ads_idle_tx_buf, sizeof(ads_idle_tx_buf));
+        }
+
+        // [?섏젙 11.1] ?대뱷 蹂寃??щ?? ?곴??놁씠 留?64?섑뵆留덈떎 ?몃뜳?ㅻ? 諛섎뱶??援먯껜?댁빞 ??(?덈
+?痢≪젙 諛⑹?)
+        hsRmsIndex ^= 0x01;
+}
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+//              for (uint8_t phs = 0; phs < phaseNbr; phs++) //From P31 >> P23 >> P12 due to the single phase power calculation
+
+//              {
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+//              for (uint8_t phs = 0; phs < phaseNbr; phs++) //From P31 >> P23 >> P12 due to the single phase power calculation
+//              {
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+//              for (uint8_t phs = 0; phs < phaseNbr; phs++) //From P31 >> P23 >> P12 due to the single phase power calculation
+
+//              {
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+//              for (uint8_t phs = 0; phs < phaseNbr; phs++) //From P31 >> P23 >> P12 due to the single phase power calculation
+//              {
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+
+        pt100Buffer[pt100BufferIndex] = (float)adcRxBuffer[DATA][PT100_TEMP] / adcRxBuffer[REF][PT100_TEMP];
+        pt100Sum += pt100Buffer[pt100BufferIndex];
+
+        if(pt100BufferIndex < 50 - 1)
+        {
+                pt100Sum -= pt100Buffer[pt100BufferIndex + 1];
+                pt100BufferIndex++;
+        }
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+
+        if(adcRxBuffer[REF][PT100_TEMP] == 0)
+        {
+                pt100Buffer[pt100BufferIndex] = 0;
+        }
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+        {
+                pt100Sum -= pt100Buffer[0];
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+        {
+                pt100Buffer[pt100BufferIndex] = (float)adcRxBuffer[DATA][PT100_TEMP] / adcRxBuffer[REF][PT100_TEMP];
+        }
+        pt100Sum += pt100Buffer[pt100BufferIndex];
+
+        if(pt100BufferIndex < 50 - 1)
+        {
+                pt100Sum -= pt100Buffer[pt100BufferIndex + 1];
+                pt100BufferIndex++;
+        }
+        else
+        {
+                pt100Sum -= pt100Buffer[0];
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+
+
+
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+
+void ADS_Chip_HardwareReset(void)
+{
+    /* 1) 二쇰??μ튂 ?덉쟾 ?뺤? (吏㏐쾶) */
+    __disable_irq();           // 吏㏐쾶留??ъ슜: IRQ 瑗ъ엫 諛⑹?
+    ANA_ADC_Stop();            // ADC ?섑뵆留?/ TIM / DMA ?뺤? (?꾨줈?앺듃 ???⑥닔)
+    ANA_ADS_Stop();            // ADS 愿??TIM/SPI/DMA ?뺤? (?꾨줈?앺듃 ???⑥닔)
+    __enable_irq();
+
+*****
+
+***** C:\USERS\USER\DOWNLOADS\D4_ELE_Analog.c
+***** D:\BK\ELE\ELEV1.2\ELEV1.2A\ELEV1.2E4\CORE\SRC\ELE_ANALOG.C
+    /* 2) ?덉젙??吏㏐쾶 ?湲?(1ms) */
+    HAL_Delay(1);
+
+
+    HAL_GPIO_WritePin(ADS_NRST_GPIO_Port, ADS_NRST_Pin, GPIO_PIN_RESET);
+    HAL_Delay(20);    // ?곗씠?곗떆?몄쓽 理쒖냼 reset hold time 李멸퀬
+    HAL_GPIO_WritePin(ADS_NRST_GPIO_Port, ADS_NRST_Pin, GPIO_PIN_SET);
+    HAL_Delay(10);    // ?덉젙??吏?
+
+    /* 4) ADS/ADC ?ъ큹湲고솕 (DMA/TIM ?ы븿) */
+    __disable_irq();
+    ANA_ADS_Restart2();
+    __enable_irq();
+}
+
+*****
+
