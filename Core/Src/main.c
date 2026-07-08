@@ -1336,12 +1336,9 @@ int main(void)
 		  
 		  eMBDisable(); // Modbus 중지
 		  
-		  // [핵심] USART2 하드웨어 자체를 물리적으로 리셋 (RCC 제어)
-		  __HAL_RCC_USART2_FORCE_RESET();
-		  HAL_Delay(10); // 리셋 안정화 시간
-		  __HAL_RCC_USART2_RELEASE_RESET();
-		  
-		  // 에러 플래그 청소 및 재설정
+		  // [수정] RCC FORCE_RESET 제거: HAL_Delay(10) 중 TIM8 ISR이 실행되어
+		  // SPI DMA 버스에 간섭 → ADC 0 현상 유발 가능. 에러 플래그 클리어만 수행.
+		  (void)huart2.Instance->RDR;  // ORE 플래그 클리어 (DR 읽기)
 		  __HAL_UART_CLEAR_IT(&huart2, UART_CLEAR_OREF | UART_CLEAR_NEF | UART_CLEAR_FEF | UART_CLEAR_PEF);
 		  HAL_UART_DeInit(&huart2);
 		  MX_USART2_UART_Init();
@@ -3401,23 +3398,22 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 		  ANA_ADS_SPI_DMA_Start();
 	  }
 	  
-	  // SPI DMA 완료 콜백이 호출되지 않았을 때 강제 처리
-	  // (DMA가 완료되었지만 RTU 통신 중 인터럽트 비활성화로 콜백이 누락된 경우)
+	  // [수정] 강제 콜백 호출 제거: D-Cache 미갱신 상태에서 spiRxBuffer를 읽으면
+	  // adsCh[].Raw = 0 이 발생함 (RTU + 모터기동 시 UART ISR 폭주로 DMA 완료 콜백 지연 → 오판정).
+	  // 20ms 이상 진짜 고착 시에는 콜백 없이 SPI만 리셋 → 다음 TIM8 사이클에서 정상 DMA 처리.
 	  uint32_t now = HAL_GetTick();
 	  if (hspi2.State == HAL_SPI_STATE_BUSY_TX_RX && last_spi_update > 0)
 	  {
-		  // DMA 전송이 시작된 후 5ms 이상 지났으면 강제로 완료 처리
-		  if (now - last_spi_update > 5)
+		  if (now - last_spi_update > 20)
 		  {
-			  // DMA가 실제로 완료되었는지 확인 (RxXferCount가 0이면 완료)
-			  if (hspi2.RxXferCount == 0 && hspi2.TxXferCount == 0)
-			  {
-				  // DMA는 완료되었지만 콜백이 호출되지 않음
-				  // 강제로 콜백 호출하여 데이터 업데이트
-				  hspi2.State = HAL_SPI_STATE_READY;
-				  HAL_SPI_TxRxCpltCallback(&hspi2);
-				  last_spi_update = 0;
-			  }
+			  HAL_SPI_DMAStop(&hspi2);
+			  __HAL_SPI_CLEAR_OVRFLAG(&hspi2);
+			  hspi2.State         = HAL_SPI_STATE_READY;
+			  hspi2.ErrorCode     = HAL_SPI_ERROR_NONE;
+			  hspi2.hdmarx->State = HAL_DMA_STATE_READY;
+			  hspi2.hdmatx->State = HAL_DMA_STATE_READY;
+			  last_spi_update     = 0;
+			  // ANA_ADS_Update() 호출 없음: 다음 정상 DMA 사이클에서 처리
 		  }
 	  }
   }

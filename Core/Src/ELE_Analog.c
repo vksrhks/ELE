@@ -1158,7 +1158,9 @@ HAL_StatusTypeDef ADS_Harmonic_Analysis(ADS_HarmonicsTypeDef* H)
 
 	if(flgHSampling == 1)
 	{
-		HAL_Delay(20);
+		// [수정] HAL_Delay(20) 제거: TIM6 ISR 내 블로킹 금지
+		// 이 딜레이가 TIM8 SPI DMA 시작을 지연시켜 강제 콜백 조건을 유발했음
+		// memcpy(buffer, H->Raw, 512)로 스냅샷 복사하므로 대기 불필요
 	}
 
 	// for(uint8_t i = 0; i < 128; i++)
