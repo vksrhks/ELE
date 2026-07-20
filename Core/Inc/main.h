@@ -50,7 +50,7 @@ extern "C" {
 #define RMS_LOW_CNT 7680
 
 
-#define ELE_VERSION 0x12E4       // Version
+#define ELE_VERSION 0x12E5       // Version
 
 #define OS_VERSION 1  // 0 : 1.1d, 1: 1.2a
 

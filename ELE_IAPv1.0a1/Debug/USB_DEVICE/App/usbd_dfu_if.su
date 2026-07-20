@@ -1,8 +1,0 @@
-usbd_dfu_if.c:156:10:MEM_If_Init_FS	8	static
-usbd_dfu_if.c:175:10:MEM_If_DeInit_FS	8	static
-usbd_dfu_if.c:188:10:MEM_If_Erase_FS	40	static
-usbd_dfu_if.c:217:10:MEM_If_Write_FS	32	static
-usbd_dfu_if.c:246:10:MEM_If_Read_FS	32	static
-usbd_dfu_if.c:267:10:MEM_If_GetStatus_FS	32	static
-usbd_dfu_if.c:294:17:GetSector	24	static
-usbd_dfu_if.c:339:17:GetSectorSize	24	static

@@ -1,3 +1,0 @@
-flash_if.c:63:6:FLASH_If_Init	8	static
-flash_if.c:74:8:FLASH_If_Erase	40	static
-flash_if.c:113:10:FLASH_If_Write	32	static
