@@ -1,3 +1,0 @@
-../Drivers/BSP/modbus/functions/mbfunccoils.c:69:1:eMBFuncReadCoils	32	static
-../Drivers/BSP/modbus/functions/mbfunccoils.c:148:1:eMBFuncWriteCoil	24	static
-../Drivers/BSP/modbus/functions/mbfunccoils.c:202:1:eMBFuncWriteMultipleCoils	24	static

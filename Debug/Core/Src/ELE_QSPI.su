@@ -1,7 +1,0 @@
-../Core/Src/ELE_QSPI.c:561:6:ELE_QSPI_Init	4	static
-../Core/Src/ELE_QSPI.c:572:6:ELE_QSPI_Erase	16	static
-../Core/Src/ELE_QSPI.c:591:6:ELE_AutoPollingMem	8	static
-../Core/Src/ELE_QSPI.c:603:6:ELE_QSPI_Write	24	static
-../Core/Src/ELE_QSPI.c:635:6:ELE_QSPI_Read	24	static
-../Core/Src/ELE_QSPI.c:665:13:QSPI_WriteEnable	96	static
-../Core/Src/ELE_QSPI.c:708:13:QSPI_AutoPollingMemReady	96	static

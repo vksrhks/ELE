@@ -1,0 +1,24 @@
+# Build directories and files
+Debug/
+Release/
+build/
+*.o
+*.elf
+*.hex
+*.bin
+*.map
+*.lst
+*.su
+*.d
+
+# Visual Studio / VS Code
+.vs/
+.vscode/
+
+# Eclipse / STM32CubeIDE Temporary Files
+RemoteSystemsTempFiles/
+*.launch
+
+# OS specific files
+.DS_Store
+Thumbs.db

@@ -1,4 +1,0 @@
-../Drivers/BSP/modbus/port/portserial.c:37:1:vMBPortSerialEnable	16	static
-../Drivers/BSP/modbus/port/portserial.c:68:1:xMBPortSerialInit	16	static
-../Drivers/BSP/modbus/port/portserial.c:78:1:xMBPortSerialPutByte	16	static
-../Drivers/BSP/modbus/port/portserial.c:87:1:xMBPortSerialGetByte	16	static

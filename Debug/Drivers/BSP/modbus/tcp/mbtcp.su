@@ -1,5 +1,0 @@
-../Drivers/BSP/modbus/tcp/mbtcp.c:81:1:eMBTCPDoInit	24	static
-../Drivers/BSP/modbus/tcp/mbtcp.c:93:1:eMBTCPStart	4	static
-../Drivers/BSP/modbus/tcp/mbtcp.c:98:1:eMBTCPStop	8	static
-../Drivers/BSP/modbus/tcp/mbtcp.c:105:1:eMBTCPReceive	40	static
-../Drivers/BSP/modbus/tcp/mbtcp.c:137:1:eMBTCPSend	32	static
